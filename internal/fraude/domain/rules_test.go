@@ -32,7 +32,7 @@ func TestApplyFastRules(t *testing.T) {
 			},
 			want: domain.RuleResult{
 				Verdict: domain.VerdictDeny,
-				Reason:  "amount_above_hard_limit",
+				Reason:  "card_blocklisted",
 				Final:   true,
 			},
 		},
@@ -44,6 +44,7 @@ func TestApplyFastRules(t *testing.T) {
 			want: domain.RuleResult{
 				Verdict: domain.VerdictApprove,
 				Reason:  "fast_rules_passed",
+				Final:   false,
 			},
 		},
 		{
@@ -54,6 +55,7 @@ func TestApplyFastRules(t *testing.T) {
 			want: domain.RuleResult{
 				Verdict: domain.VerdictApprove,
 				Reason:  "fast_rules_passed",
+				Final:   false,
 			},
 		},
 		{
@@ -75,6 +77,7 @@ func TestApplyFastRules(t *testing.T) {
 			want: domain.RuleResult{
 				Verdict: domain.VerdictApprove,
 				Reason:  "fast_rules_passed",
+				Final:   false,
 			},
 		},
 		{
@@ -85,6 +88,7 @@ func TestApplyFastRules(t *testing.T) {
 			want: domain.RuleResult{
 				Verdict: domain.VerdictApprove,
 				Reason:  "fast_rules_passed",
+				Final:   false,
 			},
 		},
 		{

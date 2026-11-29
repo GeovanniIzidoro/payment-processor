@@ -26,13 +26,32 @@ var Blocklist = map[string]bool{
 // ApplyFastRules runs the deterministic checks that need no model.
 func ApplyFastRules(a Attempt) RuleResult {
 	if Blocklist[a.CardFingerprint] {
-		return RuleResult{Verdict: VerdictDeny, Reason: "amount_above_hard_limit", Final: true}
+		return RuleResult{
+			Verdict: VerdictDeny,
+			Reason:  "card_blocklisted",
+			Final:   true,
+		}
 	}
+
 	if a.AmountCents > MaxAmountCents {
-		return RuleResult{Verdict: VerdictManualReview, Reason: "amount_above_hard_limit", Final: true}
+		return RuleResult{
+			Verdict: VerdictManualReview,
+			Reason:  "amount_above_hard_limit",
+			Final:   true,
+		}
 	}
+
 	if a.VelocityLastMin > VelocityPerMinLimit {
-		return RuleResult{Verdict: VerdictDeny, Reason: "velocity_limit_exceeded", Final: true}
+		return RuleResult{
+			Verdict: VerdictDeny,
+			Reason:  "velocity_limit_exceeded",
+			Final:   true,
+		}
 	}
-	return RuleResult{Verdict: VerdictApprove, Reason: "fast_rules_passed", Final: false}
+
+	return RuleResult{
+		Verdict: VerdictApprove,
+		Reason:  "fast_rules_passed",
+		Final:   false,
+	}
 }
