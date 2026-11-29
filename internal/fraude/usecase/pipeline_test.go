@@ -5,10 +5,12 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"reflect"
 	"testing"
 	"time"
 
+	"github.com/huncoding/payment-processor-course/internal/fraud/infra"
 	"github.com/huncoding/payment-processor-course/internal/fraude/domain"
 	"github.com/huncoding/payment-processor-course/internal/fraude/usecase"
 	"github.com/huncoding/payment-processor-course/pkg/fsm"
@@ -73,12 +75,31 @@ func TestPipelineScore(t *testing.T) {
 			want: usecase.Decision{
 				Verdict:   domain.VerdictDeny,
 				RiskScore: 0,
-				Reasons:   nil,
+				Reasons:   []string{"card_blocklisted"},
 				Degraded:  true,
 			},
 			wantTrace: []transition{
 				{from: usecase.StateEnrich, to: usecase.StateFastRules},
 				{from: usecase.StateFastRules, to: usecase.StateDone},
+			},
+		},
+		{
+			name:       "card_ok request passes fast rules and receives ML score",
+			modelValue: -40,
+			attempt: domain.Attempt{
+				CardFingerprint: "card_ok",
+				AmountCents:     4500,
+			},
+			want: usecase.Decision{
+				Verdict:   domain.VerdictApprove,
+				RiskScore: 0,
+				Reasons:   []string{"fast_rules_passed", "ml_score_confident"},
+				Degraded:  false,
+			},
+			wantTrace: []transition{
+				{from: usecase.StateEnrich, to: usecase.StateFastRules},
+				{from: usecase.StateFastRules, to: usecase.StateMLScore},
+				{from: usecase.StateMLScore, to: usecase.StateDone},
 			},
 		},
 		{
@@ -120,7 +141,7 @@ func TestPipelineScore(t *testing.T) {
 			want: usecase.Decision{
 				Verdict:   domain.VerdictApprove,
 				RiskScore: 0,
-				Reasons:   []string{"ml_score_confident"},
+				Reasons:   []string{"fast_rules_passed", "ml_score_confident"},
 				Degraded:  false,
 			},
 			wantTrace: []transition{
@@ -135,7 +156,7 @@ func TestPipelineScore(t *testing.T) {
 			want: usecase.Decision{
 				Verdict:   domain.VerdictDeny,
 				RiskScore: 1,
-				Reasons:   []string{"ml_score_confident"},
+				Reasons:   []string{"fast_rules_passed", "ml_score_confident"},
 				Degraded:  false,
 			},
 			wantTrace: []transition{
@@ -151,7 +172,7 @@ func TestPipelineScore(t *testing.T) {
 			want: usecase.Decision{
 				Verdict:   domain.VerdictApprove,
 				RiskScore: 0,
-				Reasons:   []string{"ml_score_confident"},
+				Reasons:   []string{"fast_rules_passed", "ml_score_confident"},
 				Degraded:  false,
 			},
 			wantTrace: []transition{
@@ -168,7 +189,7 @@ func TestPipelineScore(t *testing.T) {
 			want: usecase.Decision{
 				Verdict:   domain.VerdictApprove,
 				RiskScore: 0.5,
-				Reasons:   []string{"semantic_cache_hit:0.91"},
+				Reasons:   []string{"fast_rules_passed", "semantic_cache_hit:0.91"},
 				Degraded:  false,
 			},
 			wantTrace: []transition{
@@ -187,7 +208,7 @@ func TestPipelineScore(t *testing.T) {
 			want: usecase.Decision{
 				Verdict:   domain.VerdictDeny,
 				RiskScore: 0.5,
-				Reasons:   []string{"semantic_cache_hit:0.82"},
+				Reasons:   []string{"fast_rules_passed", "semantic_cache_hit:0.82"},
 				Degraded:  false,
 			},
 			wantTrace: []transition{
@@ -203,7 +224,7 @@ func TestPipelineScore(t *testing.T) {
 			want: usecase.Decision{
 				Verdict:   domain.VerdictManualReview,
 				RiskScore: 0.5,
-				Reasons:   []string{"ambiguous_score_manual_review"},
+				Reasons:   []string{"fast_rules_passed", "ambiguous_score_manual_review"},
 				Degraded:  false,
 			},
 			wantTrace: []transition{
@@ -220,8 +241,8 @@ func TestPipelineScore(t *testing.T) {
 			want: usecase.Decision{
 				Verdict:   domain.VerdictManualReview,
 				RiskScore: 0,
-				Reasons:   []string{"ml_stage_skipped"},
-				Degraded:  false,
+				Reasons:   []string{"fast_rules_passed", "ml_stage_skipped"},
+				Degraded:  true,
 			},
 			wantTrace: []transition{
 				{from: usecase.StateEnrich, to: usecase.StateFastRules},
@@ -237,7 +258,7 @@ func TestPipelineScore(t *testing.T) {
 			want: usecase.Decision{
 				Verdict:   domain.VerdictManualReview,
 				RiskScore: 0.5,
-				Reasons:   []string{"semantic_cache_hit:0.91"},
+				Reasons:   []string{"fast_rules_passed", "semantic_cache_hit:0.91"},
 				Degraded:  false,
 			},
 			wantTrace: []transition{
@@ -340,6 +361,48 @@ func TestPipelineScore(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestPipelineScoresCardOKWithDefaultModel(t *testing.T) {
+	model, err := infra.LoadModel("")
+	if err != nil {
+		t.Fatalf("LoadModel() error = %v", err)
+	}
+
+	pipeline := usecase.NewPipeline(
+		model,
+		nil,
+		nil,
+		nil,
+		slog.New(slog.NewTextHandler(io.Discard, nil)),
+		32,
+		5*time.Millisecond,
+	)
+	defer pipeline.Close()
+
+	decision, _, err := pipeline.Score(context.Background(), domain.Attempt{
+		CardFingerprint:  "card_ok",
+		AmountCents:      4500,
+		Currency:         "BRL",
+		MerchantCategory: "grocery",
+		OccurredAt:       time.UnixMilli(1752400800000).UTC(),
+	})
+	if err != nil {
+		t.Fatalf("Score() error = %v", err)
+	}
+
+	if decision.Verdict != domain.VerdictApprove {
+		t.Errorf("Score() verdict = %q, want %q", decision.Verdict, domain.VerdictApprove)
+	}
+	if math.Abs(decision.RiskScore-0.032295464698450474) > 1e-12 {
+		t.Errorf("Score() risk score = %.15f, want %.15f", decision.RiskScore, 0.032295464698450474)
+	}
+	if !reflect.DeepEqual(decision.Reasons, []string{"fast_rules_passed", "ml_score_confident"}) {
+		t.Errorf("Score() reasons = %v, want fast_rules_passed and ml_score_confident", decision.Reasons)
+	}
+	if decision.Degraded {
+		t.Error("Score() degraded = true, want false")
 	}
 }
 

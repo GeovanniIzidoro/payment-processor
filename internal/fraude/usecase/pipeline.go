@@ -83,27 +83,35 @@ func NewPipeline(
 	batchSize int,
 	batchWait time.Duration,
 ) *Pipeline {
+	if logger == nil {
+		logger = slog.Default()
+	}
+
 	p := &Pipeline{
 		model:    model,
 		geo:      geo,
 		embedder: embedder,
 		semCache: semCache,
-		logger:   logger,
 		velocity: memcache.New[int](time.Minute, 30*time.Second),
+		logger:   logger,
 	}
 
-	p.batcher = batch.New(batchSize, batchWait, func(_ context.Context, vectors [][]float64) ([]float64, error) {
-		scores := make([]float64, len(vectors))
-		for i, vector := range vectors {
-			s, err := model.Score(vector)
-			if err != nil {
-				p.logger.Warn("model scoring failed", "error", err)
-				return nil, err
+	p.batcher = batch.New[[]float64, float64](
+		batchSize,
+		batchWait,
+		func(_ context.Context, vectors [][]float64) ([]float64, error) {
+			scores := make([]float64, len(vectors))
+			for i, vector := range vectors {
+				score, err := model.Score(vector)
+				if err != nil {
+					p.logger.Warn("model scoring failed", "error", err)
+					return nil, err
+				}
+				scores[i] = score
 			}
-			scores[i] = s
-		}
-		return scores, nil
-	})
+			return scores, nil
+		},
+	)
 
 	p.machine = fsm.New[scoringData](StateEnrich).
 		Handle(StateEnrich, p.enrich).
@@ -119,15 +127,22 @@ func NewPipeline(
 
 // Close releases the batcher worker
 func (p *Pipeline) Close() {
-	p.batcher.Close()
-	if err := p.velocity.Close(); err != nil {
-		p.logger.Warn("failed to close velocity cache", "error", err)
+	if p.batcher != nil {
+		p.batcher.Close()
+	}
+	if p.velocity != nil {
+		if err := p.velocity.Close(); err != nil {
+			p.logger.Warn("failed to close velocity cache", "error", err)
+		}
 	}
 }
 
 // Score runs one attempt thought the machine and returns the decision
 // together with the transition trace for observability
-func (p *Pipeline) Score(ctx context.Context, attempt domain.Attempt) (Decision, []fsm.Transition, error) {
+func (p *Pipeline) Score(
+	ctx context.Context,
+	attempt domain.Attempt,
+) (Decision, []fsm.Transition, error) {
 	data := scoringData{attempt: attempt}
 
 	trace, err := p.machine.Run(ctx, &data)
@@ -139,11 +154,14 @@ func (p *Pipeline) Score(ctx context.Context, attempt domain.Attempt) (Decision,
 		Verdict:   data.verdict,
 		RiskScore: data.attempt.RiskScore,
 		Reasons:   data.attempt.Reasons,
-		Degraded:  data.final,
+		Degraded:  data.final || data.attempt.Degraded,
 	}, trace, nil
 }
 
-func (p *Pipeline) enrich(ctx context.Context, d *scoringData) (fsm.State, error) {
+func (p *Pipeline) enrich(
+	ctx context.Context,
+	d *scoringData,
+) (fsm.State, error) {
 	d.attempt.VelocityLastMin = p.velocity.Increment(
 		"card:"+d.attempt.CardFingerprint,
 		func(current int, exists bool) int {
@@ -153,45 +171,53 @@ func (p *Pipeline) enrich(ctx context.Context, d *scoringData) (fsm.State, error
 			return current + 1
 		})
 
-	code, err := p.geo.CountryCode(ctx, d.attempt.ClientIP)
-	if err != nil {
-		p.logger.Warn("lookup failed",
-			slog.String("payment_id", d.attempt.PaymentID),
-			slog.String("error", err.Error()))
-		code = ""
+	if p.geo != nil {
+		country, err := p.geo.CountryCode(ctx, d.attempt.ClientIP)
+		if err != nil {
+			p.logger.Warn("geo enrichment failed",
+				slog.String("payment_id", d.attempt.PaymentID),
+				slog.String("error", err.Error()))
+		} else {
+			d.attempt.CountryCode = country
+		}
 	}
-	d.attempt.CountryCode = code
 
 	return StateFastRules, nil
 }
 
-func (p *Pipeline) fastRules(_ context.Context, d *scoringData) (fsm.State, error) {
+func (p *Pipeline) fastRules(
+	_ context.Context,
+	d *scoringData,
+) (fsm.State, error) {
 	result := domain.ApplyFastRules(d.attempt)
-
 	if result.Final {
 		d.verdict = result.Verdict
+		if result.Reason == "card_blocklisted" {
+			d.attempt.Reasons = append(d.attempt.Reasons, result.Reason)
+		}
 		d.final = true
 		return StateDone, nil
 	}
 
+	d.attempt.Reasons = append(d.attempt.Reasons, result.Reason)
 	return StateMLScore, nil
 }
 
-func (p *Pipeline) mlScore(ctx context.Context, d *scoringData) (fsm.State, error) {
+func (p *Pipeline) mlScore(
+	ctx context.Context,
+	d *scoringData,
+) (fsm.State, error) {
 	features := domain.FeatureVector(d.attempt)
-
 	score, err := p.batcher.Submit(ctx, features)
 	if err != nil {
 		d.attempt.Degraded = true
 		d.attempt.Reasons = append(d.attempt.Reasons, "ml_stage_skipped")
 		d.verdict = domain.VerdictManualReview
-		return "", fmt.Errorf("ml score: %w", err)
-
+		return StateFinalize, fmt.Errorf("ml score: %w", err)
 	}
 
 	d.attempt.RiskScore = score
 	d.verdict = domain.VerdictFromScore(score)
-
 	if d.verdict == domain.VerdictManualReview {
 		return StateTiebreak, nil
 	}
@@ -200,18 +226,16 @@ func (p *Pipeline) mlScore(ctx context.Context, d *scoringData) (fsm.State, erro
 	return StateDone, nil
 }
 
-func (p *Pipeline) finalize(_ context.Context, d *scoringData) (fsm.State, error) {
-	if d.verdict == "" {
+func (p *Pipeline) tiebreak(
+	_ context.Context,
+	d *scoringData,
+) (fsm.State, error) {
+	if p.embedder == nil || p.semCache == nil {
 		d.verdict = domain.VerdictManualReview
-	}
-	if d.vector != nil {
-		p.semCache.Store(d.vector, d.verdict)
+		d.attempt.Reasons = append(d.attempt.Reasons, "ambiguous_score_manual_review")
+		return StateFinalize, nil
 	}
 
-	return StateDone, nil
-}
-
-func (p *Pipeline) tiebreak(_ context.Context, d *scoringData) (fsm.State, error) {
 	// the summary buckets the amount so near identical situations
 	// embed to the same vector. Velocity stays out on purpose, it
 	// changes between retries of the same situation.
@@ -231,4 +255,18 @@ func (p *Pipeline) tiebreak(_ context.Context, d *scoringData) (fsm.State, error
 
 	d.attempt.Reasons = append(d.attempt.Reasons, "ambiguous_score_manual_review")
 	return StateFinalize, nil
+}
+
+func (p *Pipeline) finalize(
+	_ context.Context,
+	d *scoringData,
+) (fsm.State, error) {
+	if d.verdict == "" {
+		d.verdict = domain.VerdictManualReview
+	}
+	if d.vector != nil && p.semCache != nil {
+		p.semCache.Store(d.vector, d.verdict)
+	}
+
+	return StateDone, nil
 }
