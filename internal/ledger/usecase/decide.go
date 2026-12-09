@@ -44,7 +44,7 @@ type DecisionResult struct {
 }
 
 type DecisionRepository interface {
-	ReviewCase(ctx context.Context) (c ReviewCase, found bool, err error)
+	ReviewCase(ctx context.Context, paymentID string) (c ReviewCase, found bool, err error)
 
 	ApplyDecision(ctx context.Context, cmd DecisionCommand) (applied bool, err error)
 }
@@ -52,7 +52,7 @@ type DecisionRepository interface {
 // DecideReview applies the human decision to a manual review case.
 // Approvals charge the processor and write balanced entries, exactly
 // like a straight approval would have done.
-func (a *Authorizer) DecideReview(ctx context.Context, paymentID, decision, operator string) {
+func (a *Authorizer) DecideReview(ctx context.Context, paymentID, decision, operator string) (DecisionResult, error) {
 	if decision != domain.StatusApproved && decision != domain.StatusDenied {
 		return DecisionResult{}, ErrInvalidDecision
 	}

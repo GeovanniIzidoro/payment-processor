@@ -77,6 +77,14 @@ func (r *authorizerRepositoryStub) RecentPayments(_ context.Context, limit int) 
 	return r.recentRows, r.recentErr
 }
 
+func (r *authorizerRepositoryStub) ReviewCase(_ context.Context, _ string) (ReviewCase, bool, error) {
+	return ReviewCase{}, false, nil
+}
+
+func (r *authorizerRepositoryStub) ApplyDecision(_ context.Context, _ DecisionCommand) (bool, error) {
+	return false, nil
+}
+
 type fraudScorerStub struct {
 	decision domain.Decision
 	err      error
