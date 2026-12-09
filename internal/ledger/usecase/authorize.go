@@ -48,6 +48,8 @@ type Repository interface {
 	AccountHistory(ctx context.Context, accountID string, limit int) ([]HistoryEntry, error)
 	ListReviews(ctx context.Context, status string, limit int) ([]ReviewEntry, error)
 	RecentPayments(ctx context.Context, limit int) ([]PaymentEntry, error)
+
+	DecisionRepository
 }
 
 // HistoryEntry is read model row for account history
