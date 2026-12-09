@@ -1,0 +1,46 @@
+package adapter
+
+import (
+	"github.com/huncoding/payment-processor-course/internal/platform/metrics"
+	"github.com/prometheus/client_golang/prometheus"
+)
+
+var (
+	authorizeDuration = metrics.NewHistogram(
+		"ledger_authorize_duration_seconds",
+		"End to end duration of one authorization.")
+
+	decisions = metrics.NewCounter(
+		"ledger_decision_total",
+		"Authorization outcomes by status and replay.")
+
+	amountVolume = metrics.NewCounter(
+		"ledger_amount_cents_total",
+		"Money volume that reached each decision, in cents.",
+		"status")
+
+	reviewDecisions = metrics.NewCounter(
+		"ledger_review_decision_total",
+		"Human review decision and thier agreement with the agent.",
+		"decision", "followed_recommendation")
+)
+
+func countReviewDecision(decision string, followed bool) {
+	d := "false"
+	if followed {
+		d = "true"
+	}
+	reviewDecisions.With(prometheus.Labels{
+		"decision": decision, "followed_recommendation": d}).Inc()
+}
+
+func countDecision(status string, replayed bool, amountCents int64) {
+	d := "false"
+	if replayed {
+		d = "true"
+	}
+	decisions.With(prometheus.Labels{"status": status, "replayed": d}).Inc()
+	if !replayed {
+		amountVolume.With(prometheus.Labels{"status": status}).Add(float64(amountCents))
+	}
+}

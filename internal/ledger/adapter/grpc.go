@@ -1,7 +1,9 @@
 package adapter
 
 import (
+	"context"
 	"errors"
+	"time"
 
 	"github.com/huncoding/payment-processor-course/internal/ledger/domain"
 	"github.com/huncoding/payment-processor-course/internal/ledger/usecase"
@@ -13,6 +15,134 @@ import (
 type Server struct {
 	*ledgerv1.UnimplementedLedgerServiceServer
 	authorizer *usecase.Authorizer
+}
+
+func (s Server) Authorize(ctx context.Context, req *ledgerv1.AuthorizeRequest) (*ledgerv1.AuthorizeResponse, error) {
+	start := time.Now()
+	_ = start // TODO: observe latency when the metrics are wired
+
+	charge := domain.Charge{
+		IdempotencyKey:   req.GetIdempotencyKey(),
+		AccountID:        req.GetAccountId(),
+		CardFingerprint:  req.GetCardFingerprint(),
+		AmountCents:      req.GetAmountCents(),
+		Currency:         req.GetCurrency(),
+		ClientIP:         req.GetClientIp(),
+		MerchantCategory: req.GetMerchantCategory(),
+	}
+
+	result, err := s.authorizer.Authorize(ctx, charge)
+	if err != nil {
+		return nil, mapError(err)
+	}
+
+	authorizeDuration.WithLabelValues().Observe(time.Since(start).Seconds())
+	countDecision(result.Decision.Status, result.Replayed, charge.AmountCents)
+
+	return &ledgerv1.AuthorizeResponse{
+		PaymentId: result.PaymentID,
+		Status:    statusToProto(result.Decision.Status),
+		RiskScore: result.Decision.RiskScore,
+		Reasons:   result.Decision.Reasons,
+		Replayed:  result.Replayed,
+	}, nil
+}
+
+func (s Server) GetAccountHistory(ctx context.Context, req *ledgerv1.GetAccountHistoryRequest) (*ledgerv1.GetAccountHistoryResponse, error) {
+	entries, err := s.authorizer.History(ctx, req.GetAccountId(), int(req.GetLimit()))
+	if err != nil {
+		return nil, status.Error(codes.Internal, "history lookup failed")
+	}
+
+	out := make([]*ledgerv1.HistoryEntry, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, &ledgerv1.HistoryEntry{
+			PaymentId:        e.PaymentID,
+			AmountCents:      e.AmountCents,
+			Currency:         e.Currency,
+			Status:           e.Status,
+			MerchantCategory: e.MerchantCategory,
+			ClientIp:         e.ClientIP,
+			OccurredAtUnixMs: e.OccurredAt.UnixMilli(),
+		})
+	}
+
+	return &ledgerv1.GetAccountHistoryResponse{Entries: out}, nil
+}
+
+func (s Server) ListReviews(ctx context.Context, req *ledgerv1.ListReviewsRequest) (*ledgerv1.ListReviewsResponse, error) {
+	reviews, err := s.authorizer.Reviews(ctx, req.GetStatus(), int(req.GetLimit()))
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+
+	out := make([]*ledgerv1.Review, 0, len(reviews))
+	for _, r := range reviews {
+		out = append(out, &ledgerv1.Review{
+			PaymentId:        r.PaymentID,
+			Status:           r.Status,
+			Report:           r.Report,
+			Recommendation:   r.Recommendation,
+			Decision:         r.Decision,
+			DecidedBy:        r.DecideBy,
+			AmountCents:      r.AmountCents,
+			Currency:         r.Currency,
+			MerchantCategory: r.MerchantCategory,
+			CreatedAtUnixMs:  r.CreatedAt.UnixMilli(),
+			UpdatedAtUnixMs:  r.UpdatedAt.UnixMilli(),
+		})
+	}
+
+	return &ledgerv1.ListReviewsResponse{Reviews: out}, nil
+}
+
+func (s Server) DecideReview(ctx context.Context, req *ledgerv1.DecideReviewRequest) (*ledgerv1.DecideReviewResponse, error) {
+	result, err := s.authorizer.DecideReview(ctx,
+		req.GetPaymentId(), req.GetDecision(), req.GetOperator())
+	if err != nil {
+		switch {
+		case errors.Is(err, usecase.ErrInvalidDecision):
+			return nil, status.Error(codes.InvalidArgument, err.Error())
+		case errors.Is(err, usecase.ErrReviewNotFound):
+			return nil, status.Error(codes.NotFound, err.Error())
+		case errors.Is(err, usecase.ErrReviewAlreadyDecided):
+			return nil, status.Error(codes.AlreadyExists, err.Error())
+		default:
+			return nil, status.Error(codes.Internal, "decision failed")
+		}
+	}
+
+	countReviewDecision(result.status, result.FollowedRecommendation)
+
+	return &ledgerv1.DecideReviewResponse{
+		PaymentId:              result.PaymentID,
+		Status:                 result.Status,
+		FollowedRecommendation: result.FollowedRecommendation,
+	}, nil
+}
+
+func (s Server) GetRecentPayments(ctx context.Context, req *ledgerv1.GetRecentPaymentsRequest) (*ledgerv1.GetRecentPaymentsResponse, error) {
+	payments, err := s.authorizer.Recent(ctx, int(req.GetLimit()))
+	if err != nil {
+		return nil, status.Error(codes.Internal, "recent payments lookup failed")
+	}
+
+	out := make([]*ledgerv1.RecentPayment, 0, len(payments))
+	for _, p := range payments {
+		out = append(out, &ledgerv1.RecentPayment{
+			PaymentId:        p.PaymentID,
+			AccountId:        p.AccountID,
+			AmountCents:      p.AmountCents,
+			Currency:         p.Currency,
+			Status:           p.Status,
+			RiskScore:        p.RiskScore,
+			Reasons:          p.Reasons,
+			MerchantCategory: p.MerchantCategory,
+			CreatedAtUnixMs:  p.CreatedAt.UnixMilli(),
+		})
+	}
+
+	return &ledgerv1.GetRecentPaymentsResponse{Payments: out}, nil
 }
 
 func NewServer(authorizer *usecase.Authorizer) *Server {
