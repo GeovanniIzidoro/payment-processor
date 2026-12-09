@@ -1,7 +1,129 @@
+// Command ledger runs the money movement service: gRPC API, embedded migrations and the outbox relay.
 package main
 
-import "fmt"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/huncoding/payment-processor-course/internal/ledger/adapter"
+	"github.com/huncoding/payment-processor-course/internal/ledger/infra"
+	"github.com/huncoding/payment-processor-course/internal/ledger/usecase"
+	"github.com/huncoding/payment-processor-course/internal/platform/config"
+	"github.com/huncoding/payment-processor-course/internal/platform/kafka"
+	"github.com/huncoding/payment-processor-course/internal/platform/logging"
+	"github.com/huncoding/payment-processor-course/internal/platform/metrics"
+	"github.com/huncoding/payment-processor-course/internal/platform/postgres"
+	fraudv1 "github.com/huncoding/payment-processor-course/proto/gen/go/fraud/v1"
+	ledgerv1 "github.com/huncoding/payment-processor-course/proto/gen/go/ledger/v1"
+	kafkago "github.com/segmentio/kafka-go"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+)
 
 func main() {
-	fmt.Println("Ledger service starting...")
+	logger := logging.New("ledger")
+	if err := run(logger); err != nil {
+		logger.Error("service stopped", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+}
+
+func run(logger *slog.Logger) error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	dsn := config.String("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/payments?sslmode=disable")
+	grpcAddr := config.String("GRPC_ADDR", ":9001")
+	metricsAddr := config.String("METRICS_ADDR", ":9101")
+	fraudAddr := config.String("FRAUD_GRPC_ADDR", "localhost:9002")
+	kafkaBroker := config.String("KAFKA_BROKER", "localhost:19092")
+
+	go metrics.Serve(ctx, metricsAddr, logger)
+
+	if err := infra.Migrate(ctx, dsn); err != nil {
+		return fmt.Errorf("apply ledger migrations: %w", err)
+	}
+	logger.Info("migrations applied")
+
+	pool, err := postgres.Connect(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	postgres.RegisterPoolMetrics(pool)
+
+	if err := kafka.EnsureTopics(ctx, kafkaBroker); err != nil {
+		logger.Warn("topic bootstrap failed, continuing", slog.String("error", err.Error()))
+	}
+
+	fraudConn, err := grpc.NewClient(fraudAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		return fmt.Errorf("connect to fraud service: %w", err)
+	}
+	defer fraudConn.Close()
+
+	var processor usecase.PaymentProcessor
+	if key := config.String("STRIPE_API_KEY", ""); key != "" {
+		processor = infra.NewStripeProcessor(key)
+		logger.Info("using stripe test mode processor")
+	} else {
+		processor = infra.NewFakeProcessor(logger)
+		logger.Info("using fake processor")
+	}
+
+	repo := infra.NewRepository(pool)
+	fraudClient := infra.NewFraudClient(fraudv1.NewFraudServiceClient(fraudConn))
+	authorizer := usecase.NewAuthorizer(repo, fraudClient, processor, logger)
+
+	paymentWriter := kafka.NewWriter([]string{kafkaBroker}, kafka.TopicPaymentEvents)
+	reviewWriter := kafka.NewWriter([]string{kafkaBroker}, kafka.TopicReviewEvents)
+	defer func() {
+		if err := paymentWriter.Close(); err != nil {
+			logger.Error("close payment event writer", slog.String("error", err.Error()))
+		}
+		if err := reviewWriter.Close(); err != nil {
+			logger.Error("close review event writer", slog.String("error", err.Error()))
+		}
+	}()
+
+	relay := infra.NewOutboxRelay(pool, map[string]*kafkago.Writer{
+		kafka.TopicPaymentEvents: paymentWriter,
+		kafka.TopicReviewEvents:  reviewWriter,
+	}, logger, 250*time.Millisecond, 100)
+	relayDone := make(chan struct{})
+	go func() {
+		defer close(relayDone)
+		relay.Run(ctx)
+	}()
+
+	listener, err := net.Listen("tcp", grpcAddr)
+	if err != nil {
+		stop()
+		<-relayDone
+		return fmt.Errorf("listen for ledger gRPC: %w", err)
+	}
+	defer listener.Close()
+
+	server := grpc.NewServer(grpc.ChainUnaryInterceptor(metrics.UnaryServerInterceptor()))
+	ledgerv1.RegisterLedgerServiceServer(server, adapter.NewServer(authorizer))
+	go func() {
+		<-ctx.Done()
+		server.GracefulStop()
+	}()
+
+	logger.Info("starting gRPC server", slog.String("addr", grpcAddr))
+	serveErr := server.Serve(listener)
+	stop()
+	<-relayDone
+	if serveErr != nil && !errors.Is(serveErr, grpc.ErrServerStopped) {
+		return fmt.Errorf("serve ledger gRPC: %w", serveErr)
+	}
+	return nil
 }
