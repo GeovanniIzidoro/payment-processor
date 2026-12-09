@@ -12,7 +12,8 @@ var (
 
 	decisions = metrics.NewCounter(
 		"ledger_decision_total",
-		"Authorization outcomes by status and replay.")
+		"Authorization outcomes by status and replay.",
+		"status", "replayed")
 
 	amountVolume = metrics.NewCounter(
 		"ledger_amount_cents_total",

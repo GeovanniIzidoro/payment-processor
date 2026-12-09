@@ -13,7 +13,7 @@ import (
 )
 
 type Server struct {
-	*ledgerv1.UnimplementedLedgerServiceServer
+	ledgerv1.UnimplementedLedgerServiceServer
 	authorizer *usecase.Authorizer
 }
 
@@ -112,7 +112,7 @@ func (s Server) DecideReview(ctx context.Context, req *ledgerv1.DecideReviewRequ
 		}
 	}
 
-	countReviewDecision(result.status, result.FollowedRecommendation)
+	countReviewDecision(result.Status, result.FollowedRecommendation)
 
 	return &ledgerv1.DecideReviewResponse{
 		PaymentId:              result.PaymentID,
