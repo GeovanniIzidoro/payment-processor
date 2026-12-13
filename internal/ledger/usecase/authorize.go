@@ -27,7 +27,7 @@ func NewAuthorizer(repo Repository, fraud FraudScorer, processor PaymentProcesso
 		fraud:        fraud,
 		processor:    processor,
 		logger:       logger,
-		fraudTimeout: 100 * time.Millisecond,
+		fraudTimeout: time.Second,
 	}
 }
 
