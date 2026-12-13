@@ -28,9 +28,9 @@ func (StaticGeoResolver) CountryCode(_ context.Context, ip string) (string, erro
 	switch strings.TrimSpace(ip) {
 	case "127.0.0.1", "::1", "203.0.113.1":
 		return "BR", nil
-	case "192.0.2.1":
+	case "192.0.2.1", "203.0.113.10":
 		return "US", nil
-	case "198.51.100.1":
+	case "198.51.100.1", "198.51.100.77", "198.51.100.88":
 		return "GB", nil
 	default:
 		return "", fmt.Errorf("no static country code for IP %q", ip)
