@@ -15,17 +15,20 @@ import (
 type SlackNotifier struct {
 	webhookURL string
 	client     *http.Client
+	marshal    func(any) ([]byte, error)
 }
 
 type ResendNotifier struct {
-	apiKey string
-	from   string
-	to     string
-	client *http.Client
+	apiKey   string
+	from     string
+	to       string
+	endpoint string
+	client   *http.Client
+	marshal  func(any) ([]byte, error)
 }
 
 func NewResendNotifier(apiKey, from, to string) *ResendNotifier {
-	return &ResendNotifier{apiKey: apiKey, from: from, to: to, client: &http.Client{Timeout: 5 * time.Second}}
+	return &ResendNotifier{apiKey: apiKey, from: from, to: to, endpoint: "https://api.resend.com/emails", client: &http.Client{Timeout: 5 * time.Second}, marshal: json.Marshal}
 }
 
 // NewSlackNotifier wires the webhook.
@@ -33,6 +36,7 @@ func NewSlackNotifier(webhookURL string) *SlackNotifier {
 	return &SlackNotifier{
 		webhookURL: webhookURL,
 		client:     &http.Client{Timeout: 5 * time.Second},
+		marshal:    json.Marshal,
 	}
 }
 
@@ -41,7 +45,7 @@ func (n *SlackNotifier) Notify(ctx context.Context, report domain.Report) error 
 	text := fmt.Sprintf("Fraud review resolved for payment %s\nRecommendation: %s\n%s",
 		report.PaymentID, report.Recommendation, report.Summary)
 
-	body, err := json.Marshal(map[string]string{"text": text})
+	body, err := n.marshal(map[string]string{"text": text})
 	if err != nil {
 		return fmt.Errorf("slack: marshal: %w", err)
 	}
@@ -65,7 +69,7 @@ func (n *SlackNotifier) Notify(ctx context.Context, report domain.Report) error 
 }
 
 func (n *ResendNotifier) Notify(ctx context.Context, report domain.Report) error {
-	body, err := json.Marshal(map[string]any{
+	body, err := n.marshal(map[string]any{
 		"from":    n.from,
 		"to":      []string{n.to},
 		"subject": fmt.Sprintf("Fraud review resolved: payment %s", report.PaymentID),
@@ -77,7 +81,7 @@ func (n *ResendNotifier) Notify(ctx context.Context, report domain.Report) error
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		"https://api.resend.com/emails", bytes.NewReader(body))
+		n.endpoint, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("resend: build request: %w", err)
 	}

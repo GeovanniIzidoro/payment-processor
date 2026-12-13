@@ -6,17 +6,21 @@ import (
 	"fmt"
 
 	"github.com/huncoding/payment-processor-course/internal/investigador/domain"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/pgconn"
 	kafkago "github.com/segmentio/kafka-go"
 )
 
 // ReviewRepository updates review rows in Postgres.
 type ReviewRepository struct {
-	pool *pgxpool.Pool
+	pool reviewDB
+}
+
+type reviewDB interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 }
 
 // NewReviewRepository wires the pool.
-func NewReviewRepository(pool *pgxpool.Pool) *ReviewRepository {
+func NewReviewRepository(pool reviewDB) *ReviewRepository {
 	return &ReviewRepository{pool: pool}
 }
 
@@ -47,17 +51,22 @@ func (r *ReviewRepository) Resolve(ctx context.Context, paymentID, report, recom
 // KafkaProgressPublisher emits progress steps to the review events
 // topic consumed by the gateway SSE endpoint.
 type KafkaProgressPublisher struct {
-	writer *kafkago.Writer
+	writer  progressWriter
+	marshal func(any) ([]byte, error)
+}
+
+type progressWriter interface {
+	WriteMessages(context.Context, ...kafkago.Message) error
 }
 
 // NewKafkaProgressPublisher wires the writer.
-func NewKafkaProgressPublisher(writer *kafkago.Writer) *KafkaProgressPublisher {
-	return &KafkaProgressPublisher{writer: writer}
+func NewKafkaProgressPublisher(writer progressWriter) *KafkaProgressPublisher {
+	return &KafkaProgressPublisher{writer: writer, marshal: json.Marshal}
 }
 
 // Publish sends one step keyed by payment id.
 func (p *KafkaProgressPublisher) Publish(ctx context.Context, step domain.ProgressStep) error {
-	payload, err := json.Marshal(step)
+	payload, err := p.marshal(step)
 	if err != nil {
 		return fmt.Errorf("marshal step: %w", err)
 	}

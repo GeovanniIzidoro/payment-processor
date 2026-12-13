@@ -23,14 +23,20 @@ type investigatorOutput struct {
 }
 
 type GenkitAdvisor struct {
-	g     *genkit.Genkit
-	model string
+	g        *genkit.Genkit
+	model    string
+	marshal  func(any) ([]byte, error)
+	generate advisorGenerator
 }
+
+type advisorGenerator func(context.Context, *genkit.Genkit, string, string, string, []ai.ToolRef) (*investigatorOutput, *ai.ModelResponse, error)
 
 func NewGenkitAdvisor(g *genkit.Genkit, model string) *GenkitAdvisor {
 	return &GenkitAdvisor{
-		g:     g,
-		model: model,
+		g:        g,
+		model:    model,
+		marshal:  json.Marshal,
+		generate: generateInvestigatorOutput,
 	}
 }
 
@@ -42,7 +48,7 @@ func (a *GenkitAdvisor) Investigate(ctx context.Context, c domain.PaymentCase) (
 		PaymentCase:   c,
 		AmountDisplay: fmt.Sprintf("%s %d.%02d", c.Currency, c.AmountCents/100, c.AmountCents%100),
 	}
-	caseJSON, err := json.Marshal(promptCase)
+	caseJSON, err := a.marshal(promptCase)
 	if err != nil {
 		return domain.Report{}, err
 	}
@@ -53,12 +59,7 @@ func (a *GenkitAdvisor) Investigate(ctx context.Context, c domain.PaymentCase) (
 		genkit.LookupTool(a.g, "search_fraud_patterns"),
 	}
 
-	out, resp, err := genkit.GenerateData[investigatorOutput](ctx, a.g,
-		ai.WithModelName(a.model),
-		ai.WithSystem(systemPrompt),
-		ai.WithPrompt("Investigate this payment flagged for manual review:\n%s", string(caseJSON)),
-		ai.WithTools(tools...),
-		ai.WithMaxTurns(8))
+	out, resp, err := a.generate(ctx, a.g, a.model, systemPrompt, "Investigate this payment flagged for manual review:\n"+string(caseJSON), tools)
 	if err != nil {
 		return domain.Report{}, err
 	}
@@ -75,8 +76,20 @@ func (a *GenkitAdvisor) Investigate(ctx context.Context, c domain.PaymentCase) (
 	}, nil
 }
 
+func generateInvestigatorOutput(ctx context.Context, g *genkit.Genkit, model, system, prompt string, tools []ai.ToolRef) (*investigatorOutput, *ai.ModelResponse, error) {
+	return genkit.GenerateData[investigatorOutput](ctx, g,
+		ai.WithModelName(model),
+		ai.WithSystem(system),
+		ai.WithPrompt(prompt),
+		ai.WithTools(tools...),
+		ai.WithMaxTurns(8))
+}
+
 func toolTranscript(resp *ai.ModelResponse) []string {
 	var out []string
+	if resp == nil {
+		return out
+	}
 	for _, msg := range resp.History() {
 		for _, part := range msg.Content {
 			switch {

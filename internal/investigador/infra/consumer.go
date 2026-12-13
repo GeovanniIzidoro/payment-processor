@@ -12,12 +12,16 @@ import (
 )
 
 type Consumer struct {
-	reader       *kafkago.Reader
+	reader       messageReader
 	investigator *usecase.Investigator
 	logger       *slog.Logger
 }
 
-func NewConsumer(reader *kafkago.Reader, investigator *usecase.Investigator, logger *slog.Logger) *Consumer {
+type messageReader interface {
+	ReadMessage(context.Context) (kafkago.Message, error)
+}
+
+func NewConsumer(reader messageReader, investigator *usecase.Investigator, logger *slog.Logger) *Consumer {
 	return &Consumer{reader: reader, investigator: investigator, logger: logger}
 }
 
