@@ -80,6 +80,9 @@ services:
       LEDGER_GRPC_ADDR: ledger:9001
       KAFKA_BROKER: redpanda:9092
       GEO_PROVIDER: static
+      INVESTIGATOR_PROVIDER: ${INVESTIGATOR_PROVIDER:-auto}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-googleai/gemini-3.5-flash-lite}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-5}
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}

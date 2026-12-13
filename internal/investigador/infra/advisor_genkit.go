@@ -1,0 +1,91 @@
+package infra
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/firebase/genkit/go/ai"
+	"github.com/firebase/genkit/go/genkit"
+	"github.com/huncoding/payment-processor-course/internal/investigador/domain"
+)
+
+const systemPrompt = `You are a payment fraud analyst. Investigate the
+case using the available tools before concluding. Always check the
+account history and search for similar historical patterns. The amount_display
+field is the authoritative human-readable transaction amount; amount_cents is
+in minor units. Do not convert or restate the transaction amount in your summary.
+Focus the summary on risk signals and evidence from the tools.`
+
+type investigatorOutput struct {
+	Summary        string `json:"summary" jsonschema_description:"A short report of the investigation findings"`
+	Recommendation string `json:"recommendation" jsonschema_description:"One of: approve, deny, escalate_to_human"`
+}
+
+type GenkitAdvisor struct {
+	g     *genkit.Genkit
+	model string
+}
+
+func NewGenkitAdvisor(g *genkit.Genkit, model string) *GenkitAdvisor {
+	return &GenkitAdvisor{
+		g:     g,
+		model: model,
+	}
+}
+
+func (a *GenkitAdvisor) Investigate(ctx context.Context, c domain.PaymentCase) (domain.Report, error) {
+	promptCase := struct {
+		domain.PaymentCase
+		AmountDisplay string `json:"amount_display"`
+	}{
+		PaymentCase:   c,
+		AmountDisplay: fmt.Sprintf("%s %d.%02d", c.Currency, c.AmountCents/100, c.AmountCents%100),
+	}
+	caseJSON, err := json.Marshal(promptCase)
+	if err != nil {
+		return domain.Report{}, err
+	}
+
+	tools := []ai.ToolRef{
+		genkit.LookupTool(a.g, "get_account_history"),
+		genkit.LookupTool(a.g, "geo_lookup"),
+		genkit.LookupTool(a.g, "search_fraud_patterns"),
+	}
+
+	out, resp, err := genkit.GenerateData[investigatorOutput](ctx, a.g,
+		ai.WithModelName(a.model),
+		ai.WithSystem(systemPrompt),
+		ai.WithPrompt("Investigate this payment flagged for manual review:\n%s", string(caseJSON)),
+		ai.WithTools(tools...),
+		ai.WithMaxTurns(8))
+	if err != nil {
+		return domain.Report{}, err
+	}
+	if out == nil {
+		return domain.Report{}, fmt.Errorf("genkit advisor: no output returned from model")
+	}
+
+	return domain.Report{
+		Summary: fmt.Sprintf("Verified amount: %s. AI assessment: %s",
+			promptCase.AmountDisplay, out.Summary),
+		Recommendation: out.Recommendation,
+		PaymentID:      c.PaymentID,
+		ToolTranscript: toolTranscript(resp),
+	}, nil
+}
+
+func toolTranscript(resp *ai.ModelResponse) []string {
+	var out []string
+	for _, msg := range resp.History() {
+		for _, part := range msg.Content {
+			switch {
+			case part.ToolRequest != nil:
+				out = append(out, fmt.Sprintf("%s(%v)", part.ToolRequest.Name, part.ToolRequest.Input))
+			case part.ToolResponse != nil:
+				out = append(out, fmt.Sprintf("%s -> %v", part.ToolResponse.Name, part.ToolResponse.Output))
+			}
+		}
+	}
+	return out
+}
