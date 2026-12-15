@@ -75,7 +75,11 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("listen for fraud gRPC: %w", err)
 	}
-	defer listener.Close()
+	defer func() {
+		if err := listener.Close(); err != nil {
+			logger.Error("close fraud gRPC listener", slog.String("error", err.Error()))
+		}
+	}()
 
 	server := grpc.NewServer(grpc.ChainUnaryInterceptor(metrics.UnaryServerInterceptor()))
 	fraudv1.RegisterFraudServiceServer(server, adapter.NewServer(pipeline, logger))

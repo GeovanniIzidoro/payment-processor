@@ -10,12 +10,11 @@ import (
 // SemanticCache remembers recently scored attempts by their embeddings. A
 // similar ambiguous attempt can reuse its cached verdict without another model call.
 type SemanticCache struct {
-	mu        sync.RWMutex
-	entries   []semEntry
-	maxSize   int
-	ttl       time.Duration
-	threshold float64
-	now       func() time.Time
+	mu      sync.RWMutex
+	entries []semEntry
+	maxSize int
+	ttl     time.Duration
+	now     func() time.Time
 }
 
 type semEntry struct {

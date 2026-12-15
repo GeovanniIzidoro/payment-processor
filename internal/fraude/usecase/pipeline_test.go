@@ -506,6 +506,29 @@ func TestPipelineScoreCanceledDuringEnrichment(t *testing.T) {
 	cache.AssertNotCalled(t, "Store", mock.Anything, mock.Anything)
 }
 
+func TestPipelineTiebreakWithoutCacheAndNilLogger(t *testing.T) {
+	model := &domain.TreeModel{
+		Features: domain.FeatureCount,
+		Trees: []domain.Tree{{
+			Nodes: []domain.Node{{Left: -1, Value: 0}},
+		}},
+	}
+	pipeline := usecase.NewPipeline(model, nil, nil, nil, nil, 1, time.Millisecond)
+	defer pipeline.Close()
+
+	got, _, err := pipeline.Score(context.Background(), domain.Attempt{
+		CardFingerprint:  "fp-ambiguous",
+		AmountCents:      5000,
+		MerchantCategory: "retail",
+	})
+	if err != nil {
+		t.Fatalf("Score() error = %v", err)
+	}
+	if got.Verdict != domain.VerdictManualReview || !reflect.DeepEqual(got.Reasons, []string{"fast_rules_passed", "ambiguous_score_manual_review"}) {
+		t.Fatalf("Score() = %#v, want manual review with ambiguous_score_manual_review", got)
+	}
+}
+
 func geoLookupError(fail bool) error {
 	if fail {
 		return errors.New("geo lookup failed")

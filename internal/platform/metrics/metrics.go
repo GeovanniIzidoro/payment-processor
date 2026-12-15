@@ -78,7 +78,7 @@ func NewGaugeVec(name, help string, labels ...string) *prometheus.GaugeVec {
 
 // NewGaugeFunc is a prometheus gauge function
 func NewGaugeFunc(name string, help string, fn func() float64) {
-	prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+	promauto.NewGaugeFunc(prometheus.GaugeOpts{
 		Name: name,
 		Help: help,
 	}, fn)

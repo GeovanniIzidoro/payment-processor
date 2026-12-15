@@ -95,7 +95,7 @@ func TestNewPgVectorStoreValidationAndConfiguration(t *testing.T) {
 				t.Error("definer received unexpected Genkit or Postgres instance")
 			}
 			gotConfig = cfg
-			ret := genkit.DefineRetriever(g, "test/constructor", nil, func(context.Context, *ai.RetrieverRequest) (*ai.RetrieverResponse, error) {
+			ret := genkit.DefineRetrieverAction(g, "test/constructor", nil, func(context.Context, *ai.RetrieverRequest, any) (*ai.RetrieverResponse, error) {
 				return &ai.RetrieverResponse{}, nil
 			})
 			return &postgresql.DocStore{}, ret, nil
@@ -248,7 +248,7 @@ func TestPgVectorStoreSearch(t *testing.T) {
 		ctx := t.Context()
 		g := genkit.Init(ctx)
 		gotQuery := ""
-		retriever := genkit.DefineRetriever(g, "test/patterns", nil, func(_ context.Context, req *ai.RetrieverRequest) (*ai.RetrieverResponse, error) {
+		retriever := genkit.DefineRetrieverAction(g, "test/patterns", nil, func(_ context.Context, req *ai.RetrieverRequest, _ any) (*ai.RetrieverResponse, error) {
 			gotQuery = req.Query.Content[0].Text
 			return &ai.RetrieverResponse{Documents: []*ai.Document{ai.DocumentFromText("similar case", map[string]any{"resolution": "denied"})}}, nil
 		})
@@ -264,7 +264,7 @@ func TestPgVectorStoreSearch(t *testing.T) {
 		ctx := t.Context()
 		g := genkit.Init(ctx)
 		wantErr := errors.New("vector database offline")
-		retriever := genkit.DefineRetriever(g, "test/failing-patterns", nil, func(context.Context, *ai.RetrieverRequest) (*ai.RetrieverResponse, error) { return nil, wantErr })
+		retriever := genkit.DefineRetrieverAction(g, "test/failing-patterns", nil, func(context.Context, *ai.RetrieverRequest, any) (*ai.RetrieverResponse, error) { return nil, wantErr })
 		_, err := (&PgVectorStore{g: g, retriever: retriever}).Search(ctx, "anything", 3)
 		if !errors.Is(err, wantErr) || !strings.Contains(err.Error(), "search patterns") {
 			t.Fatalf("Search() error = %v", err)

@@ -16,7 +16,7 @@ func TestGenkitAdvisorBuildsVerifiedReportAndTranscript(t *testing.T) {
 	g := genkit.Init(ctx)
 	RegisterTools(g, &advisorLedgerStub{}, &advisorGeoStub{country: "BR"}, &advisorPatternsStub{})
 	var seenPrompt string
-	genkit.DefineModel(g, "test/mock", &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true, Constrained: ai.ConstrainedSupportAll}}, func(_ context.Context, req *ai.ModelRequest, _ func(context.Context, *ai.ModelResponseChunk) error) (*ai.ModelResponse, error) {
+	genkit.DefineModelAction(g, "test/mock", &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true, Constrained: ai.ConstrainedSupportAll}}, func(_ context.Context, req *ai.ModelRequest, _ any, _ ai.ModelStreamCallback) (*ai.ModelResponse, error) {
 		for _, msg := range req.Messages {
 			for _, part := range msg.Content {
 				seenPrompt += part.Text
@@ -50,7 +50,7 @@ func TestGenkitAdvisorReturnsModelError(t *testing.T) {
 	g := genkit.Init(ctx)
 	RegisterTools(g, &advisorLedgerStub{}, &advisorGeoStub{country: "BR"}, &advisorPatternsStub{})
 	wantErr := errors.New("model unavailable")
-	genkit.DefineModel(g, "test/failing", &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true, Constrained: ai.ConstrainedSupportAll}}, func(context.Context, *ai.ModelRequest, func(context.Context, *ai.ModelResponseChunk) error) (*ai.ModelResponse, error) {
+	genkit.DefineModelAction(g, "test/failing", &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true, Constrained: ai.ConstrainedSupportAll}}, func(context.Context, *ai.ModelRequest, any, ai.ModelStreamCallback) (*ai.ModelResponse, error) {
 		return nil, wantErr
 	})
 	_, err := NewGenkitAdvisor(g, "test/failing").Investigate(ctx, domain.PaymentCase{PaymentID: "pay-err"})
@@ -85,7 +85,7 @@ func TestGenkitAdvisorRejectsEmptyStructuredOutput(t *testing.T) {
 	ctx := t.Context()
 	g := genkit.Init(ctx)
 	RegisterTools(g, &advisorLedgerStub{}, &advisorGeoStub{country: "BR"}, &advisorPatternsStub{})
-	genkit.DefineModel(g, "test/empty", &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true, Constrained: ai.ConstrainedSupportAll}}, func(context.Context, *ai.ModelRequest, func(context.Context, *ai.ModelResponseChunk) error) (*ai.ModelResponse, error) {
+	genkit.DefineModelAction(g, "test/empty", &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true, Constrained: ai.ConstrainedSupportAll}}, func(context.Context, *ai.ModelRequest, any, ai.ModelStreamCallback) (*ai.ModelResponse, error) {
 		return &ai.ModelResponse{Message: &ai.Message{Content: []*ai.Part{ai.NewTextPart("null")}}}, nil
 	})
 	_, err := NewGenkitAdvisor(g, "test/empty").Investigate(ctx, domain.PaymentCase{PaymentID: "pay-empty"})

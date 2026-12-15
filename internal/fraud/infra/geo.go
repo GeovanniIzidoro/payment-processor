@@ -65,13 +65,8 @@ func (r *HTTPGeoResolver) CountryCode(_ context.Context, ip string) (string, err
 	}
 	defer response.Body.Close()
 
-	resp, err := r.client.Do(response.Request)
-	if err != nil {
-		return "", fmt.Errorf("geo: failed to get response: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("geo: unexpected status code: %d", resp.StatusCode)
+	if response.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("geo: unexpected status code: %d", response.StatusCode)
 	}
 
 	var body struct {

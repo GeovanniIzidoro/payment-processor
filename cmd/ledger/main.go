@@ -109,7 +109,11 @@ func run(logger *slog.Logger) error {
 		<-relayDone
 		return fmt.Errorf("listen for ledger gRPC: %w", err)
 	}
-	defer listener.Close()
+	defer func() {
+		if err := listener.Close(); err != nil {
+			logger.Error("close ledger gRPC listener", slog.String("error", err.Error()))
+		}
+	}()
 
 	server := grpc.NewServer(grpc.ChainUnaryInterceptor(metrics.UnaryServerInterceptor()))
 	ledgerv1.RegisterLedgerServiceServer(server, adapter.NewServer(authorizer))

@@ -15,7 +15,8 @@ var (
 
 	stageDuration = metrics.NewHistogram(
 		"fraud_stage_duration_seconds",
-		"Duration of each FSM stage, from the pipeline trace.")
+		"Duration of each FSM stage, from the pipeline trace.",
+		"stage")
 
 	verdicts = metrics.NewCounter(
 		"fraud_verdicts_total",

@@ -39,6 +39,9 @@ func (s *Server) Score(ctx context.Context, req *fraudv1.ScoreRequest) (*fraudv1
 	}
 
 	start := time.Now()
+	defer func() {
+		scoreDuration.WithLabelValues().Observe(time.Since(start).Seconds())
+	}()
 	decision, trace, err := s.pipeline.Score(ctx, attempt)
 	if err != nil {
 		s.logger.Error("failed to score attempt",

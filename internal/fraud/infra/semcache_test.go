@@ -43,3 +43,27 @@ func TestSemanticCacheLookupMissReturnsBestAndRemovesExpired(t *testing.T) {
 		t.Fatalf("entries after lookup = %v, want only the unexpired entry", cache.entries)
 	}
 }
+
+func TestSemanticCacheStoreEvictsOldestAndSkipsDimensionMismatch(t *testing.T) {
+	now := time.Unix(200, 0)
+	cache := &SemanticCache{
+		maxSize: 2,
+		ttl:     time.Minute,
+		now:     func() time.Time { return now },
+	}
+
+	cache.Store([]float64{1}, domain.VerdictDeny)
+	cache.Store([]float64{1, 0}, domain.VerdictApprove)
+	cache.Store([]float64{0, 1}, domain.VerdictManualReview)
+
+	if cache.Len() != 2 {
+		t.Fatalf("Len() = %d, want 2", cache.Len())
+	}
+
+	// Store a mismatched vector to ensure Lookup skips Cosine errors safely.
+	cache.Store([]float64{1}, domain.VerdictDeny)
+	verdict, _, ok := cache.Lookup([]float64{0, 1}, 0.9)
+	if !ok || verdict != domain.VerdictManualReview {
+		t.Fatalf("Lookup() = (%q, %v), want (%q, true)", verdict, ok, domain.VerdictManualReview)
+	}
+}

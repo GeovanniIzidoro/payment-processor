@@ -17,6 +17,7 @@ func LoadModel(path string) (*domain.TreeModel, error) {
 	data := defaultModel
 	if path != "" {
 		var err error
+		// #nosec G304 -- MODEL_PATH is an explicit operator-configured path.
 		data, err = os.ReadFile(path)
 		if err != nil {
 			return nil, fmt.Errorf("model: failed to load model: %w", err)

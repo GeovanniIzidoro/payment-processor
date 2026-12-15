@@ -165,7 +165,6 @@ func statusToProto(s string) ledgerv1.PaymentStatus {
 func mapError(err error) error {
 	switch {
 	case errors.Is(err, domain.ErrInvalidAmount),
-		errors.Is(err, domain.ErrMissingAccount),
 		errors.Is(err, domain.ErrMissingAccount):
 		return status.Error(codes.InvalidArgument, err.Error())
 

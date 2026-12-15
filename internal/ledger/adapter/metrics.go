@@ -22,7 +22,7 @@ var (
 
 	reviewDecisions = metrics.NewCounter(
 		"ledger_review_decision_total",
-		"Human review decision and thier agreement with the agent.",
+		"Human review decision and their agreement with the agent.",
 		"decision", "followed_recommendation")
 )
 

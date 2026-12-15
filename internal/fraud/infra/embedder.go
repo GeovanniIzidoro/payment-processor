@@ -44,8 +44,8 @@ func (e *HashingEmbedder) Embed(text string) []float64 {
 }
 
 func (e *HashingEmbedder) DefineEmbedder(g *genkit.Genkit) ai.Embedder {
-	return genkit.DefineEmbedder(g, "hashing", &ai.EmbedderOptions{Dimensions: EmbeddingDim},
-		func(_ context.Context, req *ai.EmbedRequest) (*ai.EmbedResponse, error) {
+	return genkit.DefineEmbedderAction(g, "hashing", &ai.EmbedderOptions{Dimensions: EmbeddingDim},
+		func(_ context.Context, req *ai.EmbedRequest, _ any) (*ai.EmbedResponse, error) {
 			if req == nil {
 				return nil, fmt.Errorf("hashing embedder: nil request")
 			}
