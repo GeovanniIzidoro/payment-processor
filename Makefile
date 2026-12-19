@@ -32,7 +32,7 @@ build: ## Compile all services
 
 .PHONY: up
 up: ## Build and start the full local stack
-	$(COMPOSE) up --build -d
+	$(COMPOSE) --profile local up --build -d
 	@echo "gateway on http://localhost:8080"
 	@echo "console on http://localhost:3001"
 	@echo "grafana on http://localhost:3000"

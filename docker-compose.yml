@@ -95,6 +95,12 @@ services:
       ledger:
         condition: service_started
 
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    profiles: ["local"]
+    ports:
+      - "127.0.0.1:8025:8025"
+
   gateway:
     build:
       context: .
@@ -106,11 +112,12 @@ services:
       HTTP_ADDR: ":8080"
       LEDGER_GRPC_ADDR: ledger:9001
       KAFKA_BROKER: redpanda:9092
-      AUTH_SMTP_HOST: ${AUTH_SMTP_HOST:-}
-      AUTH_SMTP_PORT: ${AUTH_SMTP_PORT:-587}
+      AUTH_SMTP_HOST: ${AUTH_SMTP_HOST:-mailpit}
+      AUTH_SMTP_PORT: ${AUTH_SMTP_PORT:-1025}
       AUTH_SMTP_USERNAME: ${AUTH_SMTP_USERNAME:-}
       AUTH_SMTP_PASSWORD: ${AUTH_SMTP_PASSWORD:-}
-      AUTH_SMTP_FROM: ${AUTH_SMTP_FROM:-}
+      AUTH_SMTP_FROM: ${AUTH_SMTP_FROM:-no-reply@flowstate.local}
+      AUTH_SMTP_ALLOW_INSECURE: ${AUTH_SMTP_ALLOW_INSECURE:-true}
       AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL:-http://localhost:3001}
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
     ports:

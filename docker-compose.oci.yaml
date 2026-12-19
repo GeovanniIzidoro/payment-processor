@@ -23,6 +23,12 @@ services:
     ports: !override []
     environment:
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.oci}@postgres:5432/payments?sslmode=disable
+      AUTH_SMTP_HOST: ${AUTH_SMTP_HOST:?Set AUTH_SMTP_HOST in .env.oci}
+      AUTH_SMTP_PORT: ${AUTH_SMTP_PORT:-587}
+      AUTH_SMTP_USERNAME: ${AUTH_SMTP_USERNAME:-}
+      AUTH_SMTP_PASSWORD: ${AUTH_SMTP_PASSWORD:-}
+      AUTH_SMTP_FROM: ${AUTH_SMTP_FROM:?Set AUTH_SMTP_FROM in .env.oci}
+      AUTH_SMTP_ALLOW_INSECURE: "false"
       AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL:?Set AUTH_PUBLIC_URL in .env.oci}
       AUTH_COOKIE_SECURE: "true"
 
