@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: payments
     ports:
-      - "5432:5432"
+      - "127.0.0.1:15432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d payments"]
       interval: 2s
@@ -28,7 +28,7 @@ services:
       - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
       - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
     ports:
-      - "19092:19092"
+      - "127.0.0.1:19092:19092"
     healthcheck:
       test: ["CMD-SHELL", "rpk cluster health --exit-when-healthy || exit 1"]
       interval: 3s
@@ -45,7 +45,7 @@ services:
       GRPC_ADDR: ":9002"
       GEO_PROVIDER: static
     ports:
-      - "9002:9002"
+      - "127.0.0.1:9002:9002"
 
   ledger:
     build:
@@ -60,7 +60,7 @@ services:
       KAFKA_BROKER: redpanda:9092
       STRIPE_API_KEY: ${STRIPE_API_KEY:-}
     ports:
-      - "9001:9001"
+      - "127.0.0.1:9001:9001"
     depends_on:
       postgres:
         condition: service_healthy
@@ -102,21 +102,33 @@ services:
       args:
         SERVICE: gateway
     environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/payments?sslmode=disable
       HTTP_ADDR: ":8080"
       LEDGER_GRPC_ADDR: ledger:9001
       KAFKA_BROKER: redpanda:9092
+      AUTH_SMTP_HOST: ${AUTH_SMTP_HOST:-}
+      AUTH_SMTP_PORT: ${AUTH_SMTP_PORT:-587}
+      AUTH_SMTP_USERNAME: ${AUTH_SMTP_USERNAME:-}
+      AUTH_SMTP_PASSWORD: ${AUTH_SMTP_PASSWORD:-}
+      AUTH_SMTP_FROM: ${AUTH_SMTP_FROM:-}
+      AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL:-http://localhost:3001}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
+      postgres:
+        condition: service_healthy
       ledger:
         condition: service_started
       redpanda:
         condition: service_healthy
 
   console:
-    image: huncoding/payment-processor-console:latest
+    build:
+      context: ./web/console
+      dockerfile: Dockerfile
     ports:
-      - "3001:80"
+      - "127.0.0.1:3001:80"
     depends_on:
       gateway:
         condition: service_started
@@ -129,7 +141,7 @@ services:
     volumes:
       - ./deploy/monitoring/prometheus/compose.yml:/etc/prometheus/prometheus.yml:ro
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     depends_on:
       gateway:
         condition: service_started
@@ -144,7 +156,7 @@ services:
       - ./deploy/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./deploy/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       prometheus:
         condition: service_started

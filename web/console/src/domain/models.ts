@@ -1,0 +1,52 @@
+export interface Payment {
+  payment_id: string
+  account_id: string
+  amount_cents: number
+  currency: string
+  status: string
+  risk_score: number
+  reasons: string[]
+  merchant_category: string
+  created_at_unix_ms: number
+}
+
+export interface PaymentRequest {
+  account_id: string
+  card_fingerprint: string
+  amount_cents: number
+  currency: string
+  merchant_category: string
+}
+
+export interface PaymentResult {
+  payment_id: string
+  status: string
+  risk_score: number
+  reasons: string[]
+  replayed: boolean
+}
+
+export interface Review {
+  payment_id: string
+  status: string
+  report: string
+  recommendation: string
+  decision: string
+  decided_by: string
+  amount_cents: number
+  currency: string
+  merchant_category: string
+  risk_score: number
+  created_at_unix_ms: number
+  updated_at_unix_ms: number
+  account_id?: string
+}
+
+export interface ReviewProgress {
+  payment_id: string
+  step: string
+  detail: string
+  at: string
+}
+
+export type ReviewDecision = 'approved' | 'denied'

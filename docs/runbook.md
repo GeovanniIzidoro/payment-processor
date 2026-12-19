@@ -27,13 +27,23 @@ make demo-feed       # global SSE feed, fire a payment in another shell
 
 ## Console
 
-The operator console runs at http://localhost:3001. It fires test
-payments (three presets), shows the live decision feed over SSE, the
-review queue and the agent investigation per case. Open a case to
-apply the human decision: Approve charges the processor and writes
-the double entry records, Deny closes the case without moving money.
-If a panel shows "Waiting for backend", the capability it needs is
-not running yet.
+The first-party React/TypeScript operator console runs at
+http://localhost:3001. It fires test payments (three presets), shows
+the live decision feed over SSE, the review queue and the agent
+investigation per case. Open a case to apply the human decision:
+Approve charges the processor and writes the double entry records,
+Deny closes the case without moving money.
+
+For frontend development outside Docker, start the Go stack and run:
+
+```bash
+cd web/console
+npm ci
+npm run dev
+```
+
+Vite serves the UI at http://localhost:5173 and proxies Gateway paths
+to http://localhost:8080.
 
 ```bash
 # decide from the command line instead of the console
@@ -113,7 +123,7 @@ docker compose exec redpanda rpk topic consume reviews.events -n 5
 The investigator binary doubles as an MCP server:
 
 ```bash
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/payments?sslmode=disable \
+DATABASE_URL=postgres://postgres:postgres@localhost:15432/payments?sslmode=disable \
 LEDGER_GRPC_ADDR=localhost:9001 \
 go run ./cmd/investigator --mcp
 ```

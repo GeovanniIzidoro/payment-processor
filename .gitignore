@@ -5,6 +5,7 @@ dist/
 coverage.html
 .env
 .env.local
+.env.oci
 .DS_Store
 .idea/
 .vscode/

@@ -1,0 +1,13 @@
+:80 {
+	@api path /v1/*
+	handle @api {
+		reverse_proxy gateway:8080 {
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+
+	handle {
+		reverse_proxy console:80
+	}
+}

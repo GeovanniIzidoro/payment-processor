@@ -1,4 +1,44 @@
-# Deploy no GCP
+# Deploy no OCI ou GCP
+
+## OCI: demo privada via túnel SSH
+
+Este fluxo usa Docker Compose em uma VM Linux ARM64 e não cria a VM. Os serviços da aplicação ficam acessíveis somente por loopback na VM e por túnel SSH; não é uma configuração pronta para processar pagamentos reais. A VM precisa ter Docker Compose v2.24.4 ou posterior.
+
+Antes de iniciar:
+- Verifique na console OCI se o formato da VM e os recursos de rede/disco estão explicitamente elegíveis ao Always Free na sua região. O Free Tier não garante capacidade nem custo zero; não continue se houver cobrança prevista.
+- Na VCN/firewall do OCI, permita entrada somente em SSH, restrito ao seu IP público. Não abra HTTP, HTTPS, banco, Kafka, gRPC, Grafana ou Prometheus.
+- Copie `.env.oci.example` para `.env.oci` e preencha as variáveis. Não compartilhe nem versione `.env.oci`.
+- Use uma senha aleatória de 64 caracteres hexadecimais para `POSTGRES_PASSWORD`, assim ela pode ser usada com segurança na URL do banco.
+- Defina uma senha forte para `GRAFANA_ADMIN_PASSWORD`.
+- Defina `AUTH_PUBLIC_URL` como `http://localhost:13001`, endereço usado pelo navegador através do túnel SSH. Configure também `AUTH_SMTP_*` com um remetente e credenciais SMTP válidas com STARTTLS; sem SMTP, o cadastro não consegue enviar a confirmação.
+
+Com as variáveis configuradas na VM:
+
+```
+docker compose --env-file .env.oci -f docker-compose.yml -f docker-compose.oci.yaml config --quiet
+docker compose --env-file .env.oci -f docker-compose.yml -f docker-compose.oci.yaml up --build -d
+docker compose --env-file .env.oci -f docker-compose.yml -f docker-compose.oci.yaml ps
+```
+
+O Caddy encaminha a interface e as rotas `/v1/` da API, mas escuta somente em `127.0.0.1:18080` na VM. Banco, Kafka, gRPC, console e gateway não têm portas públicas. Grafana e Prometheus também ficam limitados a loopback.
+
+No PowerShell do seu computador, abra o túnel SSH (substitua usuário e IP pelos dados da VM):
+
+```
+ssh -L 13001:127.0.0.1:18080 -L 13000:127.0.0.1:3000 -L 19090:127.0.0.1:9090 USUARIO@IP_PUBLICO
+```
+
+Mantenha esse terminal aberto e acesse:
+- Console/API: `http://localhost:13001`
+- Grafana: `http://localhost:13000`
+- Prometheus: `http://localhost:19090`
+
+O túnel protege o tráfego e o acesso depende da chave/conta SSH. Use uma regra de entrada SSH restrita ao seu IP e não compartilhe a chave privada. Um orçamento/alerta de R$ 10 não limita nem bloqueia cobranças; a política escolhida aqui é não prosseguir quando algum recurso não estiver confirmado como Always Free.
+
+O console é construído localmente a partir de `web/console` pela imagem Docker do serviço. O frontend usa caminhos `/v1/...`, roteados pelo Caddy ao gateway.
+O cookie de sessão usa `Secure` nesse modo. Cada conta tem login próprio, mas os dados de pagamentos e análises continuam compartilhados entre as contas; este fluxo é para demonstração privada, não para dados financeiros de produção.
+
+## GCP
 
 Este documento explica como colocar o sistema pra rodar num cluster GKE real.
 

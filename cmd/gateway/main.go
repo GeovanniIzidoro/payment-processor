@@ -9,14 +9,17 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/huncoding/payment-processor-course/internal/gateway/adapter"
 	"github.com/huncoding/payment-processor-course/internal/gateway/infra"
+	"github.com/huncoding/payment-processor-course/internal/gateway/usecase"
 	"github.com/huncoding/payment-processor-course/internal/platform/config"
 	platformkafka "github.com/huncoding/payment-processor-course/internal/platform/kafka"
 	"github.com/huncoding/payment-processor-course/internal/platform/logging"
+	platformpostgres "github.com/huncoding/payment-processor-course/internal/platform/postgres"
 	ledgerv1 "github.com/huncoding/payment-processor-course/proto/gen/go/ledger/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -37,6 +40,25 @@ func run(logger *slog.Logger) error {
 	httpAddr := config.String("HTTP_ADDR", ":8080")
 	ledgerAddr := config.String("LEDGER_GRPC_ADDR", "localhost:9001")
 	kafkaBroker := config.String("KAFKA_BROKER", "localhost:19092")
+	dsn := config.String("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/payments?sslmode=disable")
+	smtpPort, err := strconv.Atoi(config.String("AUTH_SMTP_PORT", "587"))
+	if err != nil || smtpPort < 1 || smtpPort > 65535 {
+		return fmt.Errorf("invalid AUTH_SMTP_PORT")
+	}
+	secureCookie, err := strconv.ParseBool(config.String("AUTH_COOKIE_SECURE", "false"))
+	if err != nil {
+		return fmt.Errorf("invalid AUTH_COOKIE_SECURE: %w", err)
+	}
+
+	if err := platformpostgres.Migrate(ctx, dsn); err != nil {
+		return fmt.Errorf("apply gateway migrations: %w", err)
+	}
+	pool, err := platformpostgres.Connect(ctx, dsn)
+	if err != nil {
+		return fmt.Errorf("connect to gateway database: %w", err)
+	}
+	defer pool.Close()
+	platformpostgres.RegisterPoolMetrics(pool)
 
 	ledgerConn, err := grpc.NewClient(ledgerAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
@@ -71,9 +93,25 @@ func run(logger *slog.Logger) error {
 		}
 	}()
 
+	apiHandler := adapter.NewHandler(ledgerv1.NewLedgerServiceClient(ledgerConn), events, logger).Routes()
+	authMailer := infra.NewSMTPMailer(infra.SMTPConfig{
+		Host:      config.String("AUTH_SMTP_HOST", ""),
+		Port:      smtpPort,
+		Username:  config.String("AUTH_SMTP_USERNAME", ""),
+		Password:  config.String("AUTH_SMTP_PASSWORD", ""),
+		From:      config.String("AUTH_SMTP_FROM", ""),
+		PublicURL: config.String("AUTH_PUBLIC_URL", "http://localhost:3001"),
+	})
+	authService := usecase.NewAuthService(infra.NewAuthRepository(pool), authMailer)
+	authHandler := adapter.NewAuthHandler(authService, logger, secureCookie)
+	mux := http.NewServeMux()
+	mux.Handle("/v1/auth/", authHandler.Routes())
+	mux.Handle("/v1/", authHandler.Require(apiHandler))
+	mux.Handle("/", apiHandler)
+
 	server := &http.Server{
 		Addr:              httpAddr,
-		Handler:           adapter.NewHandler(ledgerv1.NewLedgerServiceClient(ledgerConn), events, logger).Routes(),
+		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	serverErrors := make(chan error, 1)

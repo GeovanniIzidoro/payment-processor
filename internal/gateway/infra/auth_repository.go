@@ -1,0 +1,242 @@
+package infra
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/huncoding/payment-processor-course/internal/gateway/domain"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type AuthRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewAuthRepository(pool *pgxpool.Pool) *AuthRepository {
+	return &AuthRepository{pool: pool}
+}
+
+func (r *AuthRepository) CreateUser(ctx context.Context, firstName, lastName, email, passwordHash string) (domain.User, error) {
+	var user domain.User
+	err := r.pool.QueryRow(ctx, `
+		INSERT INTO gateway_users (first_name, last_name, email, password_hash)
+		VALUES ($1, $2, $3, $4)
+		RETURNING id::text, first_name, last_name, email, false, created_at
+	`, firstName, lastName, email, passwordHash).Scan(
+		&user.ID,
+		&user.FirstName,
+		&user.LastName,
+		&user.Email,
+		&user.EmailVerified,
+		&user.CreatedAt,
+	)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return domain.User{}, domain.ErrEmailTaken
+		}
+		return domain.User{}, fmt.Errorf("insert user: %w", err)
+	}
+	return user, nil
+}
+
+func (r *AuthRepository) CredentialsByEmail(ctx context.Context, email string) (domain.Credentials, error) {
+	var credentials domain.Credentials
+	err := r.pool.QueryRow(ctx, `
+		SELECT id::text, first_name, last_name, email,
+		       email_verified_at IS NOT NULL, created_at, password_hash
+		FROM gateway_users
+		WHERE email = $1
+	`, email).Scan(
+		&credentials.User.ID,
+		&credentials.User.FirstName,
+		&credentials.User.LastName,
+		&credentials.User.Email,
+		&credentials.User.EmailVerified,
+		&credentials.User.CreatedAt,
+		&credentials.PasswordHash,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Credentials{}, domain.ErrUserNotFound
+	}
+	if err != nil {
+		return domain.Credentials{}, fmt.Errorf("select credentials: %w", err)
+	}
+	return credentials, nil
+}
+
+func (r *AuthRepository) UserBySession(ctx context.Context, tokenHash []byte, now time.Time) (domain.User, error) {
+	var user domain.User
+	err := r.pool.QueryRow(ctx, `
+		SELECT u.id::text, u.first_name, u.last_name, u.email,
+		       u.email_verified_at IS NOT NULL, u.created_at
+		FROM gateway_sessions s
+		JOIN gateway_users u ON u.id = s.user_id
+		WHERE s.token_hash = $1 AND s.expires_at > $2
+	`, tokenHash, now).Scan(
+		&user.ID,
+		&user.FirstName,
+		&user.LastName,
+		&user.Email,
+		&user.EmailVerified,
+		&user.CreatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.User{}, domain.ErrInvalidSession
+	}
+	if err != nil {
+		return domain.User{}, fmt.Errorf("select session user: %w", err)
+	}
+	return user, nil
+}
+
+func (r *AuthRepository) CreateSession(ctx context.Context, userID string, tokenHash []byte, expiresAt time.Time) error {
+	if _, err := r.pool.Exec(ctx, `DELETE FROM gateway_sessions WHERE expires_at <= now()`); err != nil {
+		return fmt.Errorf("delete expired sessions: %w", err)
+	}
+	if _, err := r.pool.Exec(ctx, `
+		INSERT INTO gateway_sessions (user_id, token_hash, expires_at)
+		VALUES ($1, $2, $3)
+	`, userID, tokenHash, expiresAt); err != nil {
+		return fmt.Errorf("insert session: %w", err)
+	}
+	return nil
+}
+
+func (r *AuthRepository) DeleteSession(ctx context.Context, tokenHash []byte) error {
+	if _, err := r.pool.Exec(ctx, `DELETE FROM gateway_sessions WHERE token_hash = $1`, tokenHash); err != nil {
+		return fmt.Errorf("delete session: %w", err)
+	}
+	return nil
+}
+
+func (r *AuthRepository) CreateEmailVerification(ctx context.Context, userID string, tokenHash []byte, expiresAt time.Time) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin email verification transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM gateway_email_verification_tokens
+		WHERE user_id = $1 AND used_at IS NULL
+	`, userID); err != nil {
+		return fmt.Errorf("replace email verification token: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO gateway_email_verification_tokens (user_id, token_hash, expires_at)
+		VALUES ($1, $2, $3)
+	`, userID, tokenHash, expiresAt); err != nil {
+		return fmt.Errorf("insert email verification token: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit email verification token: %w", err)
+	}
+	return nil
+}
+
+func (r *AuthRepository) VerifyEmail(ctx context.Context, tokenHash []byte, now time.Time) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin email verification transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var userID string
+	err = tx.QueryRow(ctx, `
+		SELECT user_id::text
+		FROM gateway_email_verification_tokens
+		WHERE token_hash = $1 AND expires_at > $2 AND used_at IS NULL
+		FOR UPDATE
+	`, tokenHash, now).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrInvalidEmailToken
+	}
+	if err != nil {
+		return fmt.Errorf("select email verification token: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE gateway_users SET email_verified_at = $2 WHERE id = $1`, userID, now); err != nil {
+		return fmt.Errorf("verify user email: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE gateway_email_verification_tokens SET used_at = $2 WHERE token_hash = $1`, tokenHash, now); err != nil {
+		return fmt.Errorf("mark email verification token used: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit email verification: %w", err)
+	}
+	return nil
+}
+
+func (r *AuthRepository) DeleteUnverifiedUser(ctx context.Context, userID string) error {
+	if _, err := r.pool.Exec(ctx, `
+		DELETE FROM gateway_users
+		WHERE id = $1 AND email_verified_at IS NULL
+	`, userID); err != nil {
+		return fmt.Errorf("delete unverified user: %w", err)
+	}
+	return nil
+}
+
+func (r *AuthRepository) CreatePasswordReset(ctx context.Context, userID string, tokenHash []byte, expiresAt time.Time) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin password reset transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM gateway_password_reset_tokens
+		WHERE user_id = $1 AND used_at IS NULL
+	`, userID); err != nil {
+		return fmt.Errorf("replace password reset token: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO gateway_password_reset_tokens (user_id, token_hash, expires_at)
+		VALUES ($1, $2, $3)
+	`, userID, tokenHash, expiresAt); err != nil {
+		return fmt.Errorf("insert password reset token: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit password reset token: %w", err)
+	}
+	return nil
+}
+
+func (r *AuthRepository) ResetPassword(ctx context.Context, tokenHash []byte, passwordHash string, now time.Time) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin password reset transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var userID string
+	err = tx.QueryRow(ctx, `
+		SELECT user_id::text
+		FROM gateway_password_reset_tokens
+		WHERE token_hash = $1 AND expires_at > $2 AND used_at IS NULL
+		FOR UPDATE
+	`, tokenHash, now).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrInvalidResetToken
+	}
+	if err != nil {
+		return fmt.Errorf("select password reset token: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE gateway_users SET password_hash = $2 WHERE id = $1`, userID, passwordHash); err != nil {
+		return fmt.Errorf("update password hash: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE gateway_password_reset_tokens
+		SET used_at = $2
+		WHERE user_id = $1 AND used_at IS NULL
+	`, userID, now); err != nil {
+		return fmt.Errorf("mark reset tokens used: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM gateway_sessions WHERE user_id = $1`, userID); err != nil {
+		return fmt.Errorf("revoke user sessions: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit password reset: %w", err)
+	}
+	return nil
+}

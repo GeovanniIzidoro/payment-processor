@@ -295,6 +295,9 @@ func (h *Handler) decideReview(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusBadRequest, "invalid json body")
 		return
 	}
+	if user, ok := authenticatedUser(r.Context()); ok {
+		req.Operator = user.FirstName + " " + user.LastName
+	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
 	defer cancel()

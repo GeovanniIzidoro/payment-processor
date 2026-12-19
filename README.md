@@ -23,7 +23,7 @@ vendored dependencies.
 Infrastructure: Postgres 16 with pgvector, Redpanda (Kafka API),
 Prometheus and Grafana with a dashboard provisioned as code.
 
-The operator console runs in a pre-built Docker container and lights up progressively as backend capabilities come online: each panel probes the gateway and renders a locked state naming the course module that unlocks it, see docs/adr/0011.
+The operator console is a first-party React and TypeScript application in `web/console`. It talks only to the Gateway HTTP API and its Server-Sent Events, through a same-origin proxy. Its account flow uses email verification and SMTP-based password recovery; see [docs/authentication-console.md](docs/authentication-console.md) for setup and current limitations.
 
 ## Quick start
 
@@ -60,6 +60,19 @@ make bench             # inference and batching benchmarks
 make load-test         # k6 latency thresholds (requires k6)
 ```
 
+The web console is included in `make up`. To run its development server
+separately, start the Go stack and then run:
+
+```bash
+cd web/console
+npm ci
+npm run dev
+```
+
+Vite serves the UI at `http://localhost:5173` and proxies `/v1` and
+`/healthz` to the local Gateway. See `web/console/README.md` for the
+frontend layers, scripts and container build.
+
 ## Optional integrations
 
 Everything runs offline by default. Real integrations activate by
@@ -72,6 +85,7 @@ environment variable, see .env.example:
 | SLACK_WEBHOOK_URL | investigation reports post to Slack |
 | RESEND_API_KEY | investigation reports go out by email |
 | GEO_PROVIDER=ipapi | real IP geolocation through ipapi.co |
+| AUTH_SMTP_* | account verification and password reset email delivery (STARTTLS) |
 
 ## MCP server
 

@@ -1,0 +1,89 @@
+import type { ConnectionState, GatewayEvent, PaymentGatewayPort } from '../../application/console'
+import { decodeGatewayEvent } from '../../application/console'
+import type { Payment, PaymentRequest, PaymentResult, Review, ReviewDecision } from '../../domain/models'
+
+type Fetcher = typeof fetch
+
+export class HttpGatewayAdapter implements PaymentGatewayPort {
+  private readonly fetcher: Fetcher
+
+  constructor(fetcher?: Fetcher) {
+    this.fetcher = fetcher || ((input, init) => globalThis.fetch(input, init))
+  }
+
+  async health() {
+    const response = await this.fetcher('/healthz')
+    if (!response.ok) throw new Error(`Gateway health check failed (${response.status}).`)
+  }
+
+  async recentPayments() {
+    const result = await this.request<{ payments: Payment[] }>('/v1/payments/recent?limit=100')
+    return result.payments
+  }
+
+  async listReviews() {
+    const result = await this.request<{ reviews: Review[] }>('/v1/reviews?limit=100')
+    return result.reviews
+  }
+
+  createPayment(request: PaymentRequest, idempotencyKey: string) {
+    return this.request<PaymentResult>('/v1/payments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify(request),
+    })
+  }
+
+  decideReview(paymentId: string, decision: ReviewDecision, operator: string) {
+    return this.request<{ payment_id: string; status: string }>(`/v1/reviews/${encodeURIComponent(paymentId)}/decision`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ decision, operator }),
+    })
+  }
+
+  subscribeToFeed(onEvent: (event: GatewayEvent) => void, onState: (state: ConnectionState) => void) {
+    return this.subscribe('/v1/events/stream', ['payment', 'review'], onEvent, onState)
+  }
+
+  subscribeToReview(paymentId: string, onEvent: (event: GatewayEvent) => void, onState: (state: ConnectionState) => void) {
+    return this.subscribe(`/v1/reviews/${encodeURIComponent(paymentId)}/stream`, ['progress'], onEvent, onState)
+  }
+
+  private async request<T>(path: string, init?: RequestInit): Promise<T> {
+    const response = await this.fetcher(path, { ...init, credentials: 'same-origin' })
+    if (response.status === 401 && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('flowstate:session-expired'))
+    }
+    if (!response.ok) {
+      const body: unknown = await response.json().catch(() => null)
+      const message = isRecord(body) && typeof body.error === 'string'
+        ? body.error
+        : `Gateway request failed (${response.status}).`
+      throw new Error(message)
+    }
+    return response.json() as Promise<T>
+  }
+
+  private subscribe(
+    url: string,
+    eventTypes: string[],
+    onEvent: (event: GatewayEvent) => void,
+    onState: (state: ConnectionState) => void,
+  ) {
+    const source = new EventSource(url)
+    onState('connecting')
+    source.onopen = () => onState('connected')
+    source.onerror = () => onState('disconnected')
+    for (const eventType of eventTypes) {
+      source.addEventListener(eventType, (event) => {
+        onEvent(decodeGatewayEvent(eventType, (event as MessageEvent<string>).data))
+      })
+    }
+    return () => source.close()
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}

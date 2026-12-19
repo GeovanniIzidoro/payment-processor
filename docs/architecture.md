@@ -72,6 +72,12 @@ Three mechanisms keep the hot path flat:
 
 ## Console facing API
 
+The first-party operator console lives in `web/console`. It uses
+React and TypeScript, with domain models, application ports, HTTP/SSE
+infrastructure adapters and presentation components kept in separate
+frontend layers. The browser talks only to the Gateway, through the
+same-origin Vite development proxy or the console's Nginx container.
+
 The gateway serves the operator console:
 
 | Endpoint | Purpose |
@@ -88,6 +94,37 @@ Read models come from the ledger over gRPC. Live events come from
 the EventHub, an in process fan out that consumes the payments and
 reviews topics once per gateway replica. The browser never talks to
 Kafka or the database. See docs/adr/0009.
+
+## Console accounts
+
+The Gateway owns console identities and sessions in PostgreSQL. User
+passwords are stored as PBKDF2-HMAC-SHA256 hashes; session and email
+action tokens are stored as SHA-256 hashes. Login requires a verified
+email and establishes a 12-hour HttpOnly, SameSite=Lax cookie. SMTP
+delivery uses STARTTLS and is configured through `AUTH_SMTP_*`.
+The shared PostgreSQL migration runner takes a session advisory lock
+so Gateway and Ledger can safely start together.
+
+The auth endpoints are public by design; the payment and review routes
+under `/v1/` require a valid session. `/healthz` and `/metrics` remain
+public operational endpoints. This adds identity and access control
+to the existing shared operations console; payment and review records
+are not partitioned by user account.
+
+| Endpoint | Purpose |
+|---|---|
+| POST /v1/auth/register | create account and send email verification |
+| POST /v1/auth/login | verify credentials and set session cookie |
+| POST /v1/auth/logout | revoke session and clear cookie |
+| GET /v1/auth/me | return the current account |
+| POST /v1/auth/email-verification/verify | activate an account from its email link |
+| POST /v1/auth/email-verification/resend | resend verification without revealing account existence |
+| POST /v1/auth/password-reset/request | send reset instructions without revealing account existence |
+| POST /v1/auth/password-reset/confirm | change password and revoke active sessions |
+
+`AUTH_PUBLIC_URL` must match the browser-facing console origin so
+verification and reset links return to the correct SPA route. Use
+`AUTH_COOKIE_SECURE=true` when serving through HTTPS.
 
 ## Monitoring
 
