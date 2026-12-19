@@ -49,6 +49,10 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("invalid AUTH_COOKIE_SECURE: %w", err)
 	}
+	allowInsecureSMTP, err := strconv.ParseBool(config.String("AUTH_SMTP_ALLOW_INSECURE", "false"))
+	if err != nil {
+		return fmt.Errorf("invalid AUTH_SMTP_ALLOW_INSECURE: %w", err)
+	}
 
 	if err := platformpostgres.Migrate(ctx, dsn); err != nil {
 		return fmt.Errorf("apply gateway migrations: %w", err)
@@ -95,12 +99,13 @@ func run(logger *slog.Logger) error {
 
 	apiHandler := adapter.NewHandler(ledgerv1.NewLedgerServiceClient(ledgerConn), events, logger).Routes()
 	authMailer := infra.NewSMTPMailer(infra.SMTPConfig{
-		Host:      config.String("AUTH_SMTP_HOST", ""),
-		Port:      smtpPort,
-		Username:  config.String("AUTH_SMTP_USERNAME", ""),
-		Password:  config.String("AUTH_SMTP_PASSWORD", ""),
-		From:      config.String("AUTH_SMTP_FROM", ""),
-		PublicURL: config.String("AUTH_PUBLIC_URL", "http://localhost:3001"),
+		Host:          config.String("AUTH_SMTP_HOST", ""),
+		Port:          smtpPort,
+		Username:      config.String("AUTH_SMTP_USERNAME", ""),
+		Password:      config.String("AUTH_SMTP_PASSWORD", ""),
+		From:          config.String("AUTH_SMTP_FROM", ""),
+		PublicURL:     config.String("AUTH_PUBLIC_URL", "http://localhost:3001"),
+		AllowInsecure: allowInsecureSMTP,
 	})
 	authService := usecase.NewAuthService(infra.NewAuthRepository(pool), authMailer)
 	authHandler := adapter.NewAuthHandler(authService, logger, secureCookie)

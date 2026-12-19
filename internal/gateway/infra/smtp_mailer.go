@@ -18,12 +18,13 @@ import (
 var errSMTPNotConfigured = errors.New("SMTP email delivery is not configured")
 
 type SMTPConfig struct {
-	Host      string
-	Port      int
-	Username  string
-	Password  string
-	From      string
-	PublicURL string
+	Host          string
+	Port          int
+	Username      string
+	Password      string
+	From          string
+	PublicURL     string
+	AllowInsecure bool
 }
 
 type SMTPMailer struct {
@@ -103,11 +104,13 @@ func (m *SMTPMailer) send(ctx context.Context, recipient, subject, body string) 
 	}
 	defer client.Close()
 
-	if ok, _ := client.Extension("STARTTLS"); !ok {
-		return fmt.Errorf("SMTP server does not advertise STARTTLS")
-	}
-	if err := client.StartTLS(&tls.Config{ServerName: m.config.Host, MinVersion: tls.VersionTLS12}); err != nil {
-		return fmt.Errorf("start SMTP TLS: %w", err)
+	if !m.config.AllowInsecure {
+		if ok, _ := client.Extension("STARTTLS"); !ok {
+			return fmt.Errorf("SMTP server does not advertise STARTTLS")
+		}
+		if err := client.StartTLS(&tls.Config{ServerName: m.config.Host, MinVersion: tls.VersionTLS12}); err != nil {
+			return fmt.Errorf("start SMTP TLS: %w", err)
+		}
 	}
 	if m.config.Username != "" {
 		auth := smtp.PlainAuth("", m.config.Username, m.config.Password, m.config.Host)
