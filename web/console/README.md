@@ -21,11 +21,10 @@ SSE buffering is disabled so live events stream immediately.
 The console requires an email-verified account. Registration, login,
 verification, password recovery and session logout use the Gateway's
 `/v1/auth/*` endpoints. Account creation and password reset emails use
-SMTP with mandatory STARTTLS; configure the `AUTH_SMTP_*` variables in
-the repository `.env` file and set `AUTH_PUBLIC_URL` to the URL users
-open (`http://localhost:3001` for Compose or `http://localhost:5173`
-for Vite). Without SMTP configuration, account creation fails visibly
-and does not leave an unusable account behind.
+SMTP. Local Compose uses Mailpit at `http://localhost:8025` to capture
+messages without sending real email. For a real SMTP relay, configure
+`AUTH_SMTP_*` in the repository `.env` file, require STARTTLS, and set
+`AUTH_PUBLIC_URL` to the URL users open.
 
 ## Development
 

@@ -35,8 +35,13 @@ IP headers for the auth rate limiter and fraud pipeline.
 
 ## Email setup
 
-The mail adapter uses only the Go standard library and requires STARTTLS.
-Set these variables in the root `.env` file before using registration:
+The mail adapter uses only the Go standard library. The local Compose
+profile runs Mailpit and captures messages at `http://localhost:8025`;
+no real email is sent. Its plaintext SMTP connection is permitted only
+by the local Compose setting `AUTH_SMTP_ALLOW_INSECURE=true`.
+
+For an external mail provider, configure the following in the root `.env`
+file and keep insecure mode disabled:
 
 ```dotenv
 AUTH_SMTP_HOST=
@@ -44,17 +49,19 @@ AUTH_SMTP_PORT=587
 AUTH_SMTP_USERNAME=
 AUTH_SMTP_PASSWORD=
 AUTH_SMTP_FROM=
+AUTH_SMTP_ALLOW_INSECURE=false
 AUTH_PUBLIC_URL=http://localhost:3001
 AUTH_COOKIE_SECURE=false
 ```
 
-For Vite development, set `AUTH_PUBLIC_URL=http://localhost:5173`; for
-Compose, use `http://localhost:3001`. In the private OCI tunnel setup,
+For Vite development with a separately running backend, set
+`AUTH_PUBLIC_URL=http://localhost:5173` and configure SMTP credentials;
+for Compose, use `http://localhost:3001`. In the private OCI tunnel setup,
 set `AUTH_PUBLIC_URL=http://localhost:13001` and configure SMTP in
-`.env.oci`. That deployment sets the Secure cookie flag automatically.
-Keep SMTP credentials in environment files that are excluded from Git.
-No provider has been selected or charged automatically; the app sends
-no mail until SMTP is configured.
+`.env.oci`. The OCI override requires a real SMTP host/sender, enforces
+STARTTLS, and sets the Secure cookie flag. Keep SMTP credentials in
+environment files excluded from Git. No provider has been selected or
+charged automatically.
 
 ## Existing behavior and limitations
 

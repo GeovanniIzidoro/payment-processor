@@ -72,6 +72,9 @@ npm run dev
 Vite serves the UI at `http://localhost:5173` and proxies `/v1` and
 `/healthz` to the local Gateway. See `web/console/README.md` for the
 frontend layers, scripts and container build.
+For local account verification, Compose starts Mailpit with the `local`
+profile; open `http://localhost:8025` to read captured verification and
+password-reset messages. Those messages are not delivered to real inboxes.
 
 ## Optional integrations
 
