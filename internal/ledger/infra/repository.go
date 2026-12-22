@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/huncoding/payment-processor-course/internal/ledger/domain"
 	"github.com/huncoding/payment-processor-course/internal/ledger/usecase"
 	"github.com/huncoding/payment-processor-course/internal/platform/kafka"
@@ -49,6 +50,14 @@ func (r *Repository) FindIdempotencyKey(ctx context.Context, key, requestHash st
 }
 
 func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCommand) error {
+	if _, err := uuid.Parse(cmd.Charge.AccountID); err != nil {
+		return domain.ErrInvalidAccountID
+	}
+	currency := strings.ToUpper(strings.TrimSpace(cmd.Charge.Currency))
+	if len(currency) != 3 {
+		return domain.ErrInvalidCurrency
+	}
+
 	resultBody, err := json.Marshal(domain.Result{
 		PaymentID: cmd.PaymentID,
 		Decision:  cmd.Decision,
@@ -60,7 +69,7 @@ func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCom
 		"payment_id":        cmd.PaymentID,
 		"account_id":        cmd.Charge.AccountID,
 		"amount_cents":      cmd.Charge.AmountCents,
-		"currency":          cmd.Charge.Currency,
+		"currency":          currency,
 		"status":            cmd.Decision.Status,
 		"risk_score":        cmd.Decision.RiskScore,
 		"reasons":           cmd.Decision.Reasons,
@@ -92,6 +101,23 @@ func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCom
 		return fmt.Errorf("persist decision: idempotency key %q was already stored", cmd.Charge.IdempotencyKey)
 	}
 
+	// Ensure both customer and settlement accounts exist so any valid sandbox
+	// UUID authorizes on the first attempt even after a clean DB start.
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO accounts (id, owner_name, currency)
+		VALUES ($1, $2, $3)
+		ON CONFLICT (id) DO NOTHING`,
+		cmd.Charge.AccountID, sandboxAccountName(cmd.Charge.AccountID), currency); err != nil {
+		return fmt.Errorf("ensure customer account: %w", err)
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO accounts (id, owner_name, currency)
+		VALUES ($1, $2, 'BRL')
+		ON CONFLICT (id) DO NOTHING`,
+		domain.MerchantSettlementAccount, "merchant settlement"); err != nil {
+		return fmt.Errorf("ensure settlement account: %w", err)
+	}
+
 	reasons := cmd.Decision.Reasons
 	if reasons == nil {
 		reasons = []string{}
@@ -102,7 +128,7 @@ func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCom
 			risk_score, reasons, client_ip, merchant_category, created_at
 		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 		cmd.PaymentID, cmd.Charge.AccountID, cmd.Charge.CardFingerprint,
-		cmd.Charge.AmountCents, cmd.Charge.Currency, cmd.Decision.Status,
+		cmd.Charge.AmountCents, currency, cmd.Decision.Status,
 		cmd.Decision.RiskScore, reasons, cmd.Charge.ClientIP,
 		cmd.Charge.MerchantCategory, cmd.Charge.OccurredAt)
 	if err != nil {
@@ -246,4 +272,11 @@ func (r *Repository) RecentPayments(ctx context.Context, limit int) ([]usecase.P
 		return nil, fmt.Errorf("read recent payments: %w", err)
 	}
 	return payments, nil
+}
+
+func sandboxAccountName(accountID string) string {
+	if len(accountID) >= 4 {
+		return "account-" + accountID[len(accountID)-4:]
+	}
+	return "account"
 }

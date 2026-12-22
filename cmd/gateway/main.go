@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	platformkafka "github.com/huncoding/payment-processor-course/internal/platform/kafka"
 	"github.com/huncoding/payment-processor-course/internal/platform/logging"
 	platformpostgres "github.com/huncoding/payment-processor-course/internal/platform/postgres"
+	"github.com/jackc/pgx/v5/pgxpool"
 	ledgerv1 "github.com/huncoding/payment-processor-course/proto/gen/go/ledger/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -53,12 +55,22 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("invalid AUTH_SMTP_ALLOW_INSECURE: %w", err)
 	}
+	requireEmailVerification, err := strconv.ParseBool(config.String("AUTH_REQUIRE_EMAIL_VERIFICATION", "true"))
+	if err != nil {
+		return fmt.Errorf("invalid AUTH_REQUIRE_EMAIL_VERIFICATION: %w", err)
+	}
 
-	if err := platformpostgres.Migrate(ctx, dsn); err != nil {
+	if err := platformpostgres.Retry(ctx, 30*time.Second, time.Second, func() error {
+		return platformpostgres.Migrate(ctx, dsn)
+	}); err != nil {
 		return fmt.Errorf("apply gateway migrations: %w", err)
 	}
-	pool, err := platformpostgres.Connect(ctx, dsn)
-	if err != nil {
+	var pool *pgxpool.Pool
+	if err := platformpostgres.Retry(ctx, 30*time.Second, time.Second, func() error {
+		var connectErr error
+		pool, connectErr = platformpostgres.Connect(ctx, dsn)
+		return connectErr
+	}); err != nil {
 		return fmt.Errorf("connect to gateway database: %w", err)
 	}
 	defer pool.Close()
@@ -85,16 +97,19 @@ func run(logger *slog.Logger) error {
 	}()
 
 	events := infra.NewEventHub(logger)
-	readerErrors := make(chan error, 2)
+	var readersWG sync.WaitGroup
+	readersWG.Add(2)
 	go func() {
-		if err := events.RunTopic(ctx, paymentReader, "payment"); err != nil && ctx.Err() == nil {
-			readerErrors <- fmt.Errorf("consume payment events: %w", err)
-		}
+		defer readersWG.Done()
+		runTopicLoop(ctx, logger, "payment", func() error {
+			return events.RunTopic(ctx, paymentReader, "payment")
+		})
 	}()
 	go func() {
-		if err := events.RunTopic(ctx, reviewReader, "review"); err != nil && ctx.Err() == nil {
-			readerErrors <- fmt.Errorf("consume review events: %w", err)
-		}
+		defer readersWG.Done()
+		runTopicLoop(ctx, logger, "review", func() error {
+			return events.RunTopic(ctx, reviewReader, "review")
+		})
 	}()
 
 	apiHandler := adapter.NewHandler(ledgerv1.NewLedgerServiceClient(ledgerConn), events, logger).Routes()
@@ -107,7 +122,8 @@ func run(logger *slog.Logger) error {
 		PublicURL:     config.String("AUTH_PUBLIC_URL", "http://localhost:3001"),
 		AllowInsecure: allowInsecureSMTP,
 	})
-	authService := usecase.NewAuthService(infra.NewAuthRepository(pool), authMailer)
+	authService := usecase.NewAuthService(infra.NewAuthRepository(pool), authMailer).
+		WithEmailVerification(requireEmailVerification)
 	authHandler := adapter.NewAuthHandler(authService, logger, secureCookie)
 	mux := http.NewServeMux()
 	mux.Handle("/v1/auth/", authHandler.Routes())
@@ -127,25 +143,39 @@ func run(logger *slog.Logger) error {
 	logger.Info("starting HTTP server", slog.String("addr", httpAddr))
 	select {
 	case err := <-serverErrors:
+		stop()
+		readersWG.Wait()
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil
 		}
-		stop()
 		return fmt.Errorf("serve gateway HTTP: %w", err)
-	case err := <-readerErrors:
-		stop()
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if shutdownErr := server.Shutdown(shutdownCtx); shutdownErr != nil {
-			return errors.Join(err, fmt.Errorf("shutdown gateway HTTP: %w", shutdownErr))
-		}
-		return err
 	case <-ctx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := server.Shutdown(shutdownCtx); err != nil {
+		err := server.Shutdown(shutdownCtx)
+		readersWG.Wait()
+		if err != nil {
 			return fmt.Errorf("shutdown gateway HTTP: %w", err)
 		}
 		return nil
+	}
+}
+
+func runTopicLoop(ctx context.Context, logger *slog.Logger, kind string, run func() error) {
+	for {
+		err := run()
+		if err == nil || ctx.Err() != nil {
+			return
+		}
+		logger.Warn("event stream reader interrupted, retrying",
+			slog.String("kind", kind),
+			slog.String("error", err.Error()))
+		timer := time.NewTimer(2 * time.Second)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
 	}
 }

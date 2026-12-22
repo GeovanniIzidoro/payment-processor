@@ -29,6 +29,7 @@ type AuthRepository interface {
 	DeleteSession(context.Context, []byte) error
 	CreateEmailVerification(context.Context, string, []byte, time.Time) error
 	VerifyEmail(context.Context, []byte, time.Time) error
+	MarkEmailVerified(context.Context, string, time.Time) error
 	DeleteUnverifiedUser(context.Context, string) error
 	CreatePasswordReset(context.Context, string, []byte, time.Time) error
 	ResetPassword(context.Context, []byte, string, time.Time) error
@@ -40,17 +41,25 @@ type AuthMailer interface {
 }
 
 type AuthService struct {
-	repository AuthRepository
-	mailer     AuthMailer
-	now        func() time.Time
+	repository               AuthRepository
+	mailer                   AuthMailer
+	now                      func() time.Time
+	requireEmailVerification bool
 }
 
 func NewAuthService(repository AuthRepository, mailer AuthMailer) *AuthService {
 	return &AuthService{
-		repository: repository,
-		mailer:     mailer,
-		now:        time.Now,
+		repository:               repository,
+		mailer:                   mailer,
+		now:                      time.Now,
+		requireEmailVerification: true,
 	}
+}
+
+// WithEmailVerification configures whether new registrations require email confirmation before login.
+func (s *AuthService) WithEmailVerification(required bool) *AuthService {
+	s.requireEmailVerification = required
+	return s
 }
 
 type RegisterInput struct {
@@ -80,6 +89,13 @@ func (s *AuthService) Register(ctx context.Context, input RegisterInput) (domain
 	user, err := s.repository.CreateUser(ctx, firstName, lastName, email, passwordHash)
 	if err != nil {
 		return domain.User{}, fmt.Errorf("create user: %w", err)
+	}
+	if !s.requireEmailVerification {
+		if err := s.repository.MarkEmailVerified(ctx, user.ID, s.now()); err != nil {
+			return domain.User{}, fmt.Errorf("mark email verified: %w", err)
+		}
+		user.EmailVerified = true
+		return user, nil
 	}
 	token, tokenHash, err := newToken()
 	if err != nil {
@@ -122,7 +138,7 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (domain
 	if !matches {
 		return domain.User{}, "", domain.ErrInvalidCredentials
 	}
-	if !credentials.User.EmailVerified {
+	if s.requireEmailVerification && !credentials.User.EmailVerified {
 		return domain.User{}, "", domain.ErrEmailNotVerified
 	}
 	token, tokenHash, err := newToken()
@@ -163,6 +179,9 @@ func (s *AuthService) VerifyEmail(ctx context.Context, token string) error {
 }
 
 func (s *AuthService) ResendVerification(ctx context.Context, email string) error {
+	if !s.requireEmailVerification {
+		return nil
+	}
 	normalized, err := normalizeEmail(email)
 	if err != nil {
 		return nil
@@ -202,7 +221,7 @@ func (s *AuthService) RequestPasswordReset(ctx context.Context, email string) er
 		}
 		return fmt.Errorf("load account for password reset: %w", err)
 	}
-	if !credentials.User.EmailVerified {
+	if s.requireEmailVerification && !credentials.User.EmailVerified {
 		return nil
 	}
 	token, tokenHash, err := newToken()

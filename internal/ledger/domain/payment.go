@@ -21,6 +21,8 @@ const MerchantSettlementAccount = "00000000-0000-0000-0000-000000000001"
 var (
 	ErrInvalidAmount         = errors.New("ledger: amount must be positive")
 	ErrMissingAccount        = errors.New("ledger: account id is required")
+	ErrInvalidAccountID      = errors.New("ledger: account id must be a valid UUID")
+	ErrInvalidCurrency       = errors.New("ledger: currency must be a 3-letter ISO code")
 	ErrMissingIdempotencyKey = errors.New("ledger: idempotency key is required")
 	ErrIdempotencyConflict   = errors.New("ledger: idempotency key reused with different request")
 )

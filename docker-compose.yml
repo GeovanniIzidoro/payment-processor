@@ -3,6 +3,7 @@ name: payment-processor
 services:
   postgres:
     image: pgvector/pgvector:pg16
+    restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
@@ -19,6 +20,7 @@ services:
 
   redpanda:
     image: redpandadata/redpanda:v24.2.7
+    restart: unless-stopped
     command:
       - redpanda
       - start
@@ -36,6 +38,7 @@ services:
       retries: 20
 
   fraud:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: deploy/docker/Dockerfile
@@ -48,6 +51,7 @@ services:
       - "127.0.0.1:9002:9002"
 
   ledger:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: deploy/docker/Dockerfile
@@ -70,6 +74,7 @@ services:
         condition: service_started
 
   investigator:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: deploy/docker/Dockerfile
@@ -97,11 +102,13 @@ services:
 
   mailpit:
     image: axllent/mailpit:v1.35.1
+    restart: unless-stopped
     profiles: ["local"]
     ports:
       - "127.0.0.1:8025:8025"
 
   gateway:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: deploy/docker/Dockerfile
@@ -120,6 +127,7 @@ services:
       AUTH_SMTP_ALLOW_INSECURE: ${AUTH_SMTP_ALLOW_INSECURE:-true}
       AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL:-http://localhost:3001}
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      AUTH_REQUIRE_EMAIL_VERIFICATION: ${AUTH_REQUIRE_EMAIL_VERIFICATION:-false}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -131,6 +139,7 @@ services:
         condition: service_healthy
 
   console:
+    restart: unless-stopped
     build:
       context: ./web/console
       dockerfile: Dockerfile
@@ -142,6 +151,7 @@ services:
 
   prometheus:
     image: prom/prometheus:v2.53.0
+    restart: unless-stopped
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=2d
@@ -155,6 +165,7 @@ services:
 
   grafana:
     image: grafana/grafana:11.1.0
+    restart: unless-stopped
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
