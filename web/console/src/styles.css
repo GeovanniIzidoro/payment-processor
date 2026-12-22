@@ -301,11 +301,6 @@ td small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px
 .field.span-two { grid-column: span 2; }
 .field input, .field select { width: 100%; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 7px; outline: 0; color: var(--ink); background: var(--surface); font-size: 13px; transition: border-color .15s, box-shadow .15s; }
 .field input:focus, .field select:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(40,93,72,.14); }
-.account-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
-.account-chips-label { font-size: 11px; font-weight: 500; color: var(--muted); }
-.account-chip { padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-muted); color: var(--text-secondary); font-size: 11px; font-weight: 600; }
-.account-chip:hover { border-color: var(--brand); color: var(--ink); }
-.account-chip.active { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-strong); }
 .field-hint { font-size: 11px; font-weight: 400; color: var(--muted); line-height: 1.45; }
 .field-warn { font-size: 11px; font-weight: 500; color: var(--warning); background: var(--warning-soft); padding: 6px 9px; border-radius: 6px; line-height: 1.4; }
 .form-error { margin-top: 14px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line)); border-radius: 8px; color: var(--danger); background: var(--danger-soft); font-size: 12px; line-height: 1.45; }
@@ -533,8 +528,6 @@ td small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px
 :root[data-theme='dark'] .language-select { color: var(--text-secondary); background: var(--surface); border-color: var(--line); }
 :root[data-theme='dark'] .breadcrumb strong { color: var(--ink); }
 :root[data-theme='dark'] .env-badge { color: var(--muted); border-color: var(--line); }
-:root[data-theme='dark'] .account-chip { background: var(--surface-muted); border-color: var(--line); color: var(--text-secondary); }
-:root[data-theme='dark'] .account-chip.active { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-strong); }
 
 /* ==========================================
    UNIFIED AUTH LAYOUT & SPACING SYSTEM

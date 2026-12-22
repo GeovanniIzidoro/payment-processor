@@ -66,21 +66,21 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 const presets = {
   approved: {
-    accountId: '00000000-0000-0000-0000-000000000002',
+    accountId: '',
     cardFingerprint: 'fp_demo_ok',
     amount: '50.00',
     currency: 'BRL',
     merchantCategory: 'electronics',
   },
   denied: {
-    accountId: '00000000-0000-0000-0000-000000000002',
+    accountId: '',
     cardFingerprint: 'fp_stolen_card_001',
     amount: '50.00',
     currency: 'BRL',
     merchantCategory: 'electronics',
   },
   review: {
-    accountId: '00000000-0000-0000-0000-000000000003',
+    accountId: '',
     cardFingerprint: 'fp_demo_review',
     amount: '1500.00',
     currency: 'BRL',
@@ -318,18 +318,6 @@ function PaymentConsoleApp() {
       )
     })
   }, [reviews, reviewFilter, reviewSearch])
-
-  const discoveredAccounts = useMemo(() => {
-    const defaults = new Set<string>([
-      '00000000-0000-0000-0000-000000000002',
-      '00000000-0000-0000-0000-000000000003',
-      '00000000-0000-0000-0000-000000000001',
-    ])
-    for (const payment of payments) {
-      if (payment.account_id) defaults.add(payment.account_id)
-    }
-    return Array.from(defaults)
-  }, [payments])
 
   async function handleCreatePayment(input: {
     account_id: string
@@ -628,7 +616,6 @@ function PaymentConsoleApp() {
       {isPaymentModalOpen && (
         <PaymentModal
           initialPreset={paymentPreset}
-          knownAccounts={discoveredAccounts}
           onClose={() => setPaymentModalOpen(false)}
           onSubmit={handleCreatePayment}
         />
@@ -785,12 +772,10 @@ function PresetButton({ kind, title, note, icon, onClick }: { kind: keyof typeof
 
 function PaymentModal({
   initialPreset,
-  knownAccounts,
   onClose,
   onSubmit,
 }: {
   initialPreset: keyof typeof presets
-  knownAccounts: string[]
   onClose: () => void
   onSubmit: (input: { account_id: string; card_fingerprint: string; amount_cents: number; currency: string; merchant_category: string }) => Promise<void>
 }) {
@@ -859,12 +844,6 @@ function PaymentModal({
     }
   }
 
-  const quickAccounts = [
-    { id: '00000000-0000-0000-0000-000000000002', label: t('modal.accountAlice') },
-    { id: '00000000-0000-0000-0000-000000000003', label: t('modal.accountBob') },
-    { id: '00000000-0000-0000-0000-000000000001', label: t('modal.accountSettlement') },
-  ]
-
   return (
     <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && !submitting && onClose()}>
       <section className="payment-modal" role="dialog" aria-modal="true" aria-labelledby="payment-title">
@@ -891,26 +870,11 @@ function PaymentModal({
               {t('modal.accountId')}
               <input
                 required
-                list="known-account-ids"
+                placeholder={t('modal.accountPlaceholder')}
                 value={form.accountId}
                 onChange={(event) => setForm({ ...form, accountId: event.target.value })}
               />
-              <datalist id="known-account-ids">
-                {knownAccounts.map((id) => <option key={id} value={id} />)}
-              </datalist>
-              <div className="account-chips">
-                <span className="account-chips-label">{t('modal.knownAccounts')}:</span>
-                {quickAccounts.map((account) => (
-                  <button
-                    key={account.id}
-                    type="button"
-                    className={`account-chip ${form.accountId.trim() === account.id ? 'active' : ''}`}
-                    onClick={() => setForm({ ...form, accountId: account.id })}
-                  >
-                    {account.label}
-                  </button>
-                ))}
-              </div>
+              <small className="field-hint">{t('modal.accountHint')}</small>
             </label>
 
             <label className="field span-two">
@@ -934,19 +898,17 @@ function PaymentModal({
 
             <label className="field span-two">
               {t('modal.merchantCategory')}
-              <input
+              <select
                 required
-                list="merchant-categories"
                 value={form.merchantCategory}
                 onChange={(event) => setForm({ ...form, merchantCategory: event.target.value })}
-              />
-              <datalist id="merchant-categories">
-                <option value="electronics" />
-                <option value="gift_cards" />
-                <option value="groceries" />
-                <option value="travel" />
-                <option value="digital_goods" />
-              </datalist>
+              >
+                <option value="electronics">{t('modal.categories.electronics')}</option>
+                <option value="gift_cards">{t('modal.categories.giftCards')}</option>
+                <option value="groceries">{t('modal.categories.groceries')}</option>
+                <option value="travel">{t('modal.categories.travel')}</option>
+                <option value="digital_goods">{t('modal.categories.digitalGoods')}</option>
+              </select>
             </label>
           </div>
 
