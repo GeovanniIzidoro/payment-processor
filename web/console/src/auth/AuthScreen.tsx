@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-
 import { useTranslation } from 'react-i18next'
 import { useAuth } from './context'
 import { AuthLayout } from './AuthLayout'
@@ -18,12 +17,11 @@ function initialView(): AuthView {
 
 export function AuthScreen() {
   const { t } = useTranslation()
-  const { login, register, verifyEmail, resendVerification, requestPasswordReset, resetPassword } = useAuth()
+  const { login, register, verifyEmail, requestPasswordReset, resetPassword } = useAuth()
   const [view, setView] = useState<AuthView>(initialView)
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState('')
-  const [emailConfirmation, setEmailConfirmation] = useState('')
   const [password, setPassword] = useState('')
   const [passwordConfirmation, setPasswordConfirmation] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -77,10 +75,6 @@ export function AuthScreen() {
         return
       }
       if (view === 'register') {
-        if (email.trim().toLowerCase() !== emailConfirmation.trim().toLowerCase()) {
-          setError('email_confirmation_mismatch')
-          return
-        }
         if (password !== passwordConfirmation) {
           setError('password_confirmation_mismatch')
           return
@@ -95,7 +89,7 @@ export function AuthScreen() {
           email: email.trim(),
           password,
         })
-        setMessage('email_verification_sent')
+        setMessage('account_created')
         setView('login')
         setPassword('')
         setPasswordConfirmation('')
@@ -132,20 +126,6 @@ export function AuthScreen() {
     }
   }
 
-  async function resendEmail() {
-    setError('')
-    setMessage('')
-    setSubmitting(true)
-    try {
-      await resendVerification(email.trim())
-      setMessage('verification_email_if_needed')
-    } catch (cause) {
-      setError(errorCode(cause))
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
   const errorMessage = error ? t(`auth.errors.${error}`, { defaultValue: t('errors.requestFailed') }) : ''
   const successMessage = message ? t(`auth.messages.${message}`, { defaultValue: message }) : ''
 
@@ -158,6 +138,7 @@ export function AuthScreen() {
           showPassword={showPassword}
           submitting={submitting}
           error={errorMessage || error}
+          successMessage={successMessage}
           onEmailChange={setEmail}
           onPasswordChange={setPassword}
           onTogglePassword={() => setShowPassword((shown) => !shown)}
@@ -170,7 +151,6 @@ export function AuthScreen() {
           firstName={firstName}
           lastName={lastName}
           email={email}
-          emailConfirmation={emailConfirmation}
           password={password}
           passwordConfirmation={passwordConfirmation}
           showPassword={showPassword}
@@ -179,7 +159,6 @@ export function AuthScreen() {
           onFirstNameChange={setFirstName}
           onLastNameChange={setLastName}
           onEmailChange={setEmail}
-          onEmailConfirmationChange={setEmailConfirmation}
           onPasswordChange={setPassword}
           onPasswordConfirmationChange={setPasswordConfirmation}
           onTogglePassword={() => setShowPassword((shown) => !shown)}
@@ -194,7 +173,6 @@ export function AuthScreen() {
           message={successMessage}
           onEmailChange={setEmail}
           onSubmit={submit}
-          onResend={resendEmail}
           onBackToLogin={() => changeView('login')}
         />
       ) : (

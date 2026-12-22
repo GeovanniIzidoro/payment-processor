@@ -5,7 +5,6 @@ type RegisterFormProps = {
   firstName: string
   lastName: string
   email: string
-  emailConfirmation: string
   password: string
   passwordConfirmation: string
   showPassword: boolean
@@ -14,7 +13,6 @@ type RegisterFormProps = {
   onFirstNameChange: (value: string) => void
   onLastNameChange: (value: string) => void
   onEmailChange: (value: string) => void
-  onEmailConfirmationChange: (value: string) => void
   onPasswordChange: (value: string) => void
   onPasswordConfirmationChange: (value: string) => void
   onTogglePassword: () => void
@@ -26,7 +24,6 @@ export function RegisterForm({
   firstName,
   lastName,
   email,
-  emailConfirmation,
   password,
   passwordConfirmation,
   showPassword,
@@ -35,7 +32,6 @@ export function RegisterForm({
   onFirstNameChange,
   onLastNameChange,
   onEmailChange,
-  onEmailConfirmationChange,
   onPasswordChange,
   onPasswordConfirmationChange,
   onTogglePassword,
@@ -43,11 +39,15 @@ export function RegisterForm({
   onBackToLogin,
 }: RegisterFormProps) {
   const { t } = useTranslation()
+  const passwordLength = Array.from(password).length
+  const passwordReady = passwordLength >= 12
 
   return (
-    <section className="auth-view">
-      <h2 className="auth-view-title">{t('auth.registerTitle')}</h2>
-      <p className="auth-view-description">{t('auth.registerDescription')}</p>
+    <section className="auth-card">
+      <div className="auth-card-header">
+        <h2 className="auth-view-title">{t('auth.registerTitle')}</h2>
+        <p className="auth-view-description">{t('auth.registerDescription')}</p>
+      </div>
 
       {error && (
         <div className="auth-alert auth-alert-error" role="alert">
@@ -58,27 +58,42 @@ export function RegisterForm({
       <form className="auth-form" onSubmit={onSubmit}>
         <div className="auth-name-fields">
           <label className="auth-field">
-            {t('auth.firstName')}
-            <input required autoComplete="given-name" maxLength={100} value={firstName} onChange={(event) => onFirstNameChange(event.target.value)} />
+            <span>{t('auth.firstName')}</span>
+            <input
+              required
+              autoComplete="given-name"
+              maxLength={100}
+              value={firstName}
+              onChange={(event) => onFirstNameChange(event.target.value)}
+            />
           </label>
           <label className="auth-field">
-            {t('auth.lastName')}
-            <input required autoComplete="family-name" maxLength={100} value={lastName} onChange={(event) => onLastNameChange(event.target.value)} />
+            <span>{t('auth.lastName')}</span>
+            <input
+              required
+              autoComplete="family-name"
+              maxLength={100}
+              value={lastName}
+              onChange={(event) => onLastNameChange(event.target.value)}
+            />
           </label>
         </div>
 
         <label className="auth-field">
-          {t('auth.email')}
-          <input required type="email" autoComplete="email" maxLength={254} value={email} onChange={(event) => onEmailChange(event.target.value)} />
+          <span>{t('auth.email')}</span>
+          <input
+            required
+            type="email"
+            autoComplete="email"
+            maxLength={254}
+            placeholder={t('auth.emailPlaceholder')}
+            value={email}
+            onChange={(event) => onEmailChange(event.target.value)}
+          />
         </label>
 
         <label className="auth-field">
-          {t('auth.confirmEmail')}
-          <input required type="email" autoComplete="email" maxLength={254} value={emailConfirmation} onChange={(event) => onEmailConfirmationChange(event.target.value)} />
-        </label>
-
-        <label className="auth-field">
-          {t('auth.password')}
+          <span>{t('auth.password')}</span>
           <span className="auth-password-wrap">
             <input
               required
@@ -86,22 +101,41 @@ export function RegisterForm({
               autoComplete="new-password"
               minLength={12}
               maxLength={1024}
+              placeholder="••••••••••••"
+              aria-describedby="register-password-hint"
               value={password}
               onChange={(event) => onPasswordChange(event.target.value)}
             />
-            <button className="auth-password-toggle" type="button" onClick={onTogglePassword} aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}>
+            <button
+              className="auth-password-toggle"
+              type="button"
+              onClick={onTogglePassword}
+              aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
+            >
               {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
             </button>
           </span>
+          <small id="register-password-hint" className={`auth-hint ${passwordReady ? 'ready' : ''}`}>
+            {passwordReady ? t('auth.passwordReady') : t('auth.passwordHint', { count: passwordLength })}
+          </small>
         </label>
 
         <label className="auth-field">
-          {t('auth.confirmPassword')}
-          <input required type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={12} maxLength={1024} value={passwordConfirmation} onChange={(event) => onPasswordConfirmationChange(event.target.value)} />
+          <span>{t('auth.confirmPassword')}</span>
+          <input
+            required
+            type={showPassword ? 'text' : 'password'}
+            autoComplete="new-password"
+            minLength={12}
+            maxLength={1024}
+            placeholder="••••••••••••"
+            value={passwordConfirmation}
+            onChange={(event) => onPasswordConfirmationChange(event.target.value)}
+          />
         </label>
 
         <button className="button button-primary auth-submit" type="submit" disabled={submitting}>
-          {submitting ? <><span className="button-spinner" />{t('auth.working')}</> : <>{t('auth.submit.register')}<ArrowRight aria-hidden="true" /></>}
+          {submitting ? <><span className="button-spinner" /> {t('auth.working')}</> : <>{t('auth.submit.register')}<ArrowRight aria-hidden="true" /></>}
         </button>
       </form>
 

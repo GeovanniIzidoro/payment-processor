@@ -7,6 +7,7 @@ type LoginFormProps = {
   showPassword: boolean
   submitting: boolean
   error: string
+  successMessage?: string
   onEmailChange: (value: string) => void
   onPasswordChange: (value: string) => void
   onTogglePassword: () => void
@@ -21,6 +22,7 @@ export function LoginForm({
   showPassword,
   submitting,
   error,
+  successMessage,
   onEmailChange,
   onPasswordChange,
   onTogglePassword,
@@ -31,83 +33,83 @@ export function LoginForm({
   const { t } = useTranslation()
 
   return (
-    <section className="login-view">
-      <article className="login-card">
-        <div className="login-brand">
-          <span className="brand-mark"><span /><span /><span /><span /></span>
-          <div>
-            <strong className="brand-name">Flowstate</strong>
-            <span className="brand-sub">{t('app.brandSubtitle')}</span>
+    <section className="auth-card">
+      <div className="auth-card-header">
+        <h2 className="auth-view-title">{t('auth.loginTitle')}</h2>
+        <p className="auth-view-description">{t('auth.loginDescription')}</p>
+      </div>
+
+      {error && (
+        <div className="auth-alert auth-alert-error" role="alert">
+          <div>{error}</div>
+        </div>
+      )}
+      {successMessage && (
+        <div className="auth-alert auth-alert-success" role="status">
+          <div>{successMessage}</div>
+        </div>
+      )}
+
+      <form className="auth-form" onSubmit={onSubmit}>
+        <div className="auth-field">
+          <label className="auth-label" htmlFor="login-email">{t('auth.email')}</label>
+          <div className="auth-input-wrap">
+            <Mail className="auth-input-icon" aria-hidden="true" />
+            <input
+              id="login-email"
+              required
+              type="email"
+              autoComplete="email"
+              maxLength={254}
+              value={email}
+              onChange={(event) => onEmailChange(event.target.value)}
+              placeholder={t('auth.emailPlaceholder')}
+            />
           </div>
         </div>
 
-        <h2 className="login-title">{t('auth.loginTitle')}</h2>
-        <p className="login-description">{t('auth.loginDescription')}</p>
-
-        {error && (
-          <div className="login-alert login-alert-error" role="alert">
-            {error}
+        <div className="auth-field">
+          <label className="auth-label" htmlFor="login-password">{t('auth.password')}</label>
+          <div className="auth-input-wrap">
+            <Lock className="auth-input-icon" aria-hidden="true" />
+            <input
+              id="login-password"
+              required
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              maxLength={1024}
+              minLength={12}
+              value={password}
+              onChange={(event) => onPasswordChange(event.target.value)}
+              placeholder="••••••••••••"
+            />
+            <button
+              type="button"
+              className="auth-password-toggle"
+              onClick={onTogglePassword}
+              aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
+            >
+              {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+            </button>
           </div>
-        )}
-
-        <form className="login-form" onSubmit={onSubmit}>
-          <div className="login-field">
-            <label className="login-label">{t('auth.email')}</label>
-            <div className="login-input-wrap">
-              <Mail className="login-input-icon" aria-hidden="true" />
-              <input
-                required
-                type="email"
-                autoComplete="email"
-                maxLength={254}
-                value={email}
-                onChange={(event) => onEmailChange(event.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="login-field">
-            <label className="login-label">{t('auth.password')}</label>
-            <div className="login-input-wrap">
-              <Lock className="login-input-icon" aria-hidden="true" />
-              <input
-                required
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                maxLength={1024}
-                minLength={12}
-                value={password}
-                onChange={(event) => onPasswordChange(event.target.value)}
-              />
-              <button
-                type="button"
-                className="login-password-toggle"
-                onClick={onTogglePassword}
-                aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
-              >
-                {showPassword ? <EyeOff className="login-toggle-icon" aria-hidden="true" /> : <Eye className="login-toggle-icon" aria-hidden="true" />}
-              </button>
-            </div>
-          </div>
-
-          <div className="login-actions">
-            <button type="button" className="login-forgot-link" onClick={onForgot}>
+          <div className="auth-field-actions">
+            <button type="button" className="auth-inline-link" onClick={onForgot}>
               {t('auth.forgotLink')}
             </button>
           </div>
+        </div>
 
-          <button className="button button-primary login-submit" type="submit" disabled={submitting}>
-            {submitting ? <span className="button-spinner" /> : ''}
-            {t('auth.submit.login')}
-          </button>
-        </form>
+        <button className="button button-primary auth-submit" type="submit" disabled={submitting}>
+          {submitting ? <><span className="button-spinner" /> {t('auth.working')}</> : t('auth.submit.login')}
+        </button>
+      </form>
 
-        <p className="login-footer">
-          {t('auth.noAccount')} <button type="button" className="login-register-link" onClick={onCreateAccount}>
-            {t('auth.createAccount')}
-          </button>
-        </p>
-      </article>
+      <p className="auth-switch">
+        {t('auth.noAccount')}
+        <button type="button" onClick={onCreateAccount}>
+          {t('auth.createAccount')}
+        </button>
+      </p>
     </section>
   )
 }
