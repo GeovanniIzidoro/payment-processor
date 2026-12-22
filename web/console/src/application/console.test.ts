@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { PaymentConsole, decodeGatewayEvent } from './console'
+import { PaymentConsole, decodeGatewayEvent, isHumanDecisionProgress } from './console'
 import type { PaymentGatewayPort } from './console'
 import type { PaymentRequest } from '../domain/models'
 
@@ -71,5 +71,22 @@ describe('decodeGatewayEvent', () => {
       kind: 'error',
       message: expect.stringContaining('unsupported'),
     })
+  })
+})
+
+describe('isHumanDecisionProgress', () => {
+  it('identifies decisions so they are not duplicated as investigation activity', () => {
+    expect(isHumanDecisionProgress({
+      payment_id: 'p-1',
+      step: 'human_decision',
+      detail: 'approved by Admin User',
+      at: '2026-01-01T00:00:00.000Z',
+    })).toBe(true)
+    expect(isHumanDecisionProgress({
+      payment_id: 'p-1',
+      step: 'created',
+      detail: 'manual review created',
+      at: '2026-01-01T00:00:00.000Z',
+    })).toBe(false)
   })
 })

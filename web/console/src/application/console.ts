@@ -53,6 +53,10 @@ export class PaymentConsole {
   }
 }
 
+export function isHumanDecisionProgress(progress: ReviewProgress) {
+  return progress.step === 'human_decision'
+}
+
 export function decodeGatewayEvent(kind: string, payload: string): GatewayEvent {
   try {
     const value: unknown = JSON.parse(payload)

@@ -244,7 +244,9 @@
     "confirmTitle": "Confirm decision",
     "confirmMessage": "Are you sure you want to {{decision}} this case?",
     "confirmAction": "Confirm",
-    "confirmCancel": "Cancel"
+    "confirmCancel": "Cancel",
+    "decisionApproved": "Case {{id}} approved successfully.",
+    "decisionDenied": "Case {{id}} rejected successfully."
   },
   "payments": {
     "title": "Recent payments",
@@ -285,8 +287,8 @@
     "description": "Send a sample payment through the live authorization flow.",
     "close": "Close",
     "accountId": "Account ID",
-    "accountHint": "Enter the UUID of the source account for the payment.",
-    "accountPlaceholder": "Paste or enter the account UUID",
+    "accountHint": "UUIDs must contain 36 characters, including hyphens.",
+    "accountPlaceholder": "e.g. 123e4567-e89b-12d3-a456-426614174000",
     "invalidUuid": "Enter a UUID in the standard format.",
     "cardFingerprint": "Card fingerprint",
     "amount": "Amount",

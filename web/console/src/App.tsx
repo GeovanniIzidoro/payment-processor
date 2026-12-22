@@ -27,7 +27,7 @@ import {
   Zap,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { PaymentConsole } from './application/console'
+import { isHumanDecisionProgress, PaymentConsole } from './application/console'
 import type { ConnectionState } from './application/console'
 import { HttpGatewayAdapter } from './infrastructure/http/HttpGatewayAdapter'
 import type { Payment, Review, ReviewDecision, ReviewProgress } from './domain/models'
@@ -196,15 +196,17 @@ function PaymentConsoleApp() {
           setPayments((current) => upsertPayment(current, event.payment))
           setActivity((current) => upsertPaymentActivity(current, event.payment))
         } else if (event.kind === 'review') {
-          setActivity((current) => [
-            {
-              id: `review-${event.progress.payment_id}-${event.progress.at}-${crypto.randomUUID()}`,
-              kind: 'review' as const,
-              progress: event.progress,
-              occurredAt: Date.parse(event.progress.at) || Date.now(),
-            },
-            ...current,
-          ].slice(0, 30))
+          if (!isHumanDecisionProgress(event.progress)) {
+            setActivity((current) => [
+              {
+                id: `review-${event.progress.payment_id}-${event.progress.at}-${crypto.randomUUID()}`,
+                kind: 'review' as const,
+                progress: event.progress,
+                occurredAt: Date.parse(event.progress.at) || Date.now(),
+              },
+              ...current,
+            ].slice(0, 30))
+          }
         } else {
           setError(event.message)
           setOffline(true)
@@ -271,7 +273,7 @@ function PaymentConsoleApp() {
   }, [notice, error])
 
   const openReviews = useMemo(
-    () => reviews.filter((review) => review.status !== 'closed'),
+    () => reviews.filter((review) => review.status !== 'closed' && !review.decision),
     [reviews],
   )
 
@@ -336,11 +338,14 @@ function PaymentConsoleApp() {
   async function handleDecision(decision: ReviewDecision) {
     if (!selectedReview) return
     setError('')
+    const paymentId = selectedReview.payment_id
     const operatorName = user ? `${user.first_name} ${user.last_name}`.trim() : 'operator'
-    const result = await gateway.decideReview(selectedReview.payment_id, decision, operatorName)
-    setNotice(`${shortId(result.payment_id)} · ${formatStatus(result.status, t)}`)
+    await gateway.decideReview(paymentId, decision, operatorName)
+    setNotice(t(decision === 'approved' ? 'reviews.decisionApproved' : 'reviews.decisionDenied', { id: shortId(paymentId) }))
+    setReviews((current) => current.filter((review) => review.payment_id !== paymentId))
     setSelectedReviewId(null)
-    await Promise.all([refreshPayments(), refreshReviews()])
+    setNotificationsOpen(false)
+    void Promise.all([refreshPayments(), refreshReviews()]).catch((cause: unknown) => setError(errorMessage(cause)))
   }
 
   const sectionTitle = section === 'overview' ? t('sections.overview') : section === 'payments' ? t('sections.payments') : t('sections.reviews')
@@ -871,6 +876,7 @@ function PaymentModal({
               <input
                 required
                 placeholder={t('modal.accountPlaceholder')}
+                maxLength={36}
                 value={form.accountId}
                 onChange={(event) => setForm({ ...form, accountId: event.target.value })}
               />
@@ -1136,15 +1142,15 @@ function ReviewDrawer({
         )}
 
         {confirmDecision && pendingDecision && (
-          <div className="drawer-backdrop" onMouseDown={cancelDecision} style={{ position: 'absolute', inset: 0, zIndex: 50, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <div className="review-drawer" style={{ background: 'var(--surface)', padding: 'var(--space-8)', borderRadius: '12px', maxWidth: '360px', boxShadow: 'var(--shadow)' }}>
+          <div className="decision-confirm-backdrop" onMouseDown={(event) => event.target === event.currentTarget && cancelDecision()}>
+            <section className="decision-confirmation" role="dialog" aria-modal="true" aria-labelledby="decision-confirm-title">
               <span className="eyebrow">{t('reviews.confirmTitle')}</span>
-              <h2 style={{ margin: 'var(--space-2) 0 var(--space-4)' }}>{t('reviews.confirmMessage', { decision: pendingDecision === 'approved' ? t('reviews.approve') : t('reviews.deny') })}</h2>
-              <div className="decision-buttons" style={{ display: 'flex', gap: 'var(--space-2)', justifyContent: 'flex-end' }}>
+              <h2 id="decision-confirm-title">{t('reviews.confirmMessage', { decision: pendingDecision === 'approved' ? t('reviews.approve') : t('reviews.deny') })}</h2>
+              <div className="decision-confirm-actions">
                 <button className="button button-secondary" type="button" onClick={cancelDecision} disabled={busy}>{t('reviews.confirmCancel')}</button>
                 <button className="button button-primary" type="button" onClick={executeDecision} disabled={busy}>{t('reviews.confirmAction')}</button>
               </div>
-            </div>
+            </section>
           </div>
         )}
       </aside>

@@ -244,7 +244,9 @@
     "confirmTitle": "Confirmar decisão",
     "confirmMessage": "Tem certeza de que deseja {{decision}} este caso?",
     "confirmAction": "Confirmar",
-    "confirmCancel": "Cancelar"
+    "confirmCancel": "Cancelar",
+    "decisionApproved": "Caso {{id}} aprovado com sucesso.",
+    "decisionDenied": "Caso {{id}} recusado com sucesso."
   },
   "payments": {
     "title": "Pagamentos recentes",
@@ -285,8 +287,8 @@
     "description": "Envie um pagamento de exemplo pelo fluxo de autorização.",
     "close": "Fechar",
     "accountId": "ID da conta",
-    "accountHint": "Informe o UUID da conta de origem do pagamento.",
-    "accountPlaceholder": "Cole ou digite o UUID da conta",
+    "accountHint": "O UUID deve ter 36 caracteres, incluindo os hífens.",
+    "accountPlaceholder": "Ex.: 123e4567-e89b-12d3-a456-426614174000",
     "invalidUuid": "Informe um UUID no formato padrão.",
     "cardFingerprint": "Identificador do cartão",
     "amount": "Valor",
