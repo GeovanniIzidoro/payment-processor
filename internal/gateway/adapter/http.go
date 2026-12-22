@@ -15,6 +15,7 @@ import (
 
 	"github.com/huncoding/payment-processor-course/internal/gateway/infra"
 	ledgerv1 "github.com/huncoding/payment-processor-course/proto/gen/go/ledger/v1"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -121,7 +122,7 @@ func (h *Handler) createPayment(w http.ResponseWriter, r *http.Request) {
 		Currency:         req.Currency,
 		ClientIp:         clientIP(r),
 		MerchantCategory: req.MerchantCategory,
-	})
+	}, grpc.WaitForReady(true))
 	if err != nil {
 		h.writeGRPCError(w, err)
 		return
@@ -239,7 +240,7 @@ func (h *Handler) listReviews(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.ledger.ListReviews(ctx, &ledgerv1.ListReviewsRequest{
 		Status: r.URL.Query().Get("status"),
 		Limit:  queryLimit(r),
-	})
+	}, grpc.WaitForReady(true))
 	if err != nil {
 		h.writeGRPCError(w, err)
 		return
@@ -306,7 +307,7 @@ func (h *Handler) decideReview(w http.ResponseWriter, r *http.Request) {
 		PaymentId: paymentID,
 		Decision:  req.Decision,
 		Operator:  req.Operator,
-	})
+	}, grpc.WaitForReady(true))
 	if err != nil {
 		h.writeGRPCError(w, err)
 		return
@@ -326,7 +327,7 @@ func (h *Handler) recentPayments(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := h.ledger.GetRecentPayments(ctx, &ledgerv1.GetRecentPaymentsRequest{
 		Limit: queryLimit(r),
-	})
+	}, grpc.WaitForReady(true))
 	if err != nil {
 		h.writeGRPCError(w, err)
 		return

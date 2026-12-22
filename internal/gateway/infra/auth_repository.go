@@ -169,6 +169,17 @@ func (r *AuthRepository) VerifyEmail(ctx context.Context, tokenHash []byte, now 
 	return nil
 }
 
+func (r *AuthRepository) MarkEmailVerified(ctx context.Context, userID string, now time.Time) error {
+	if _, err := r.pool.Exec(ctx, `
+		UPDATE gateway_users
+		SET email_verified_at = COALESCE(email_verified_at, $2)
+		WHERE id = $1
+	`, userID, now); err != nil {
+		return fmt.Errorf("mark user email verified: %w", err)
+	}
+	return nil
+}
+
 func (r *AuthRepository) DeleteUnverifiedUser(ctx context.Context, userID string) error {
 	if _, err := r.pool.Exec(ctx, `
 		DELETE FROM gateway_users

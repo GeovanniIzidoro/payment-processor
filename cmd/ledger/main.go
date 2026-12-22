@@ -20,6 +20,7 @@ import (
 	"github.com/huncoding/payment-processor-course/internal/platform/logging"
 	"github.com/huncoding/payment-processor-course/internal/platform/metrics"
 	"github.com/huncoding/payment-processor-course/internal/platform/postgres"
+	"github.com/jackc/pgx/v5/pgxpool"
 	fraudv1 "github.com/huncoding/payment-processor-course/proto/gen/go/fraud/v1"
 	ledgerv1 "github.com/huncoding/payment-processor-course/proto/gen/go/ledger/v1"
 	kafkago "github.com/segmentio/kafka-go"
@@ -47,19 +48,27 @@ func run(logger *slog.Logger) error {
 
 	go metrics.Serve(ctx, metricsAddr, logger)
 
-	if err := infra.Migrate(ctx, dsn); err != nil {
+	if err := postgres.Retry(ctx, 30*time.Second, time.Second, func() error {
+		return infra.Migrate(ctx, dsn)
+	}); err != nil {
 		return fmt.Errorf("apply ledger migrations: %w", err)
 	}
 	logger.Info("migrations applied")
 
-	pool, err := postgres.Connect(ctx, dsn)
-	if err != nil {
+	var pool *pgxpool.Pool
+	if err := postgres.Retry(ctx, 30*time.Second, time.Second, func() error {
+		var connectErr error
+		pool, connectErr = postgres.Connect(ctx, dsn)
+		return connectErr
+	}); err != nil {
 		return err
 	}
 	defer pool.Close()
 	postgres.RegisterPoolMetrics(pool)
 
-	if err := kafka.EnsureTopics(ctx, kafkaBroker); err != nil {
+	if err := postgres.Retry(ctx, 15*time.Second, time.Second, func() error {
+		return kafka.EnsureTopics(ctx, kafkaBroker)
+	}); err != nil {
 		logger.Warn("topic bootstrap failed, continuing", slog.String("error", err.Error()))
 	}
 

@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	fraudinfra "github.com/huncoding/payment-processor-course/internal/fraud/infra"
 	"github.com/huncoding/payment-processor-course/internal/investigador/infra"
@@ -22,6 +23,7 @@ import (
 	"github.com/huncoding/payment-processor-course/internal/platform/logging"
 	"github.com/huncoding/payment-processor-course/internal/platform/metrics"
 	"github.com/huncoding/payment-processor-course/internal/platform/postgres"
+	"github.com/jackc/pgx/v5/pgxpool"
 	ledgerv1 "github.com/huncoding/payment-processor-course/proto/gen/go/ledger/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -62,8 +64,12 @@ func run(logger *slog.Logger, mcpMode bool) error {
 	ledgerAddr := config.String("LEDGER_GRPC_ADDR", "localhost:9001")
 	kafkaBroker := config.String("KAFKA_BROKER", "localhost:19092")
 
-	pool, err := postgres.Connect(ctx, dsn)
-	if err != nil {
+	var pool *pgxpool.Pool
+	if err := postgres.Retry(ctx, 30*time.Second, time.Second, func() error {
+		var connectErr error
+		pool, connectErr = postgres.Connect(ctx, dsn)
+		return connectErr
+	}); err != nil {
 		return err
 	}
 	defer pool.Close()
@@ -125,7 +131,9 @@ func run(logger *slog.Logger, mcpMode bool) error {
 	if err != nil {
 		return err
 	}
-	if err := patterns.SeedIfEmpty(ctx); err != nil {
+	if err := postgres.Retry(ctx, 15*time.Second, time.Second, func() error {
+		return patterns.SeedIfEmpty(ctx)
+	}); err != nil {
 		return err
 	}
 
@@ -191,5 +199,19 @@ func run(logger *slog.Logger, mcpMode bool) error {
 	defer reader.Close()
 
 	logger.Info("investigator consuming payment events")
-	return infra.NewConsumer(reader, investigator, logger).Run(ctx)
+	consumer := infra.NewConsumer(reader, investigator, logger)
+	for {
+		err := consumer.Run(ctx)
+		if err == nil || ctx.Err() != nil {
+			return nil
+		}
+		logger.Warn("investigator stream interrupted, retrying", slog.String("error", err.Error()))
+		timer := time.NewTimer(2 * time.Second)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil
+		case <-timer.C:
+		}
+	}
 }
