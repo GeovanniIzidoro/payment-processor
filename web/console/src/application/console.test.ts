@@ -60,6 +60,12 @@ describe('decodeGatewayEvent', () => {
     })
   })
 
+  it('normalizes null payment reasons from the gateway', () => {
+    const result = decodeGatewayEvent('payment', '{"payment_id":"p-1","account_id":"a-1","amount_cents":5000,"currency":"BRL","status":"approved","risk_score":0.2,"reasons":null,"merchant_category":"retail","occurred_at":"2026-01-01T00:00:00.000Z"}')
+
+    expect(result).toMatchObject({ kind: 'payment', payment: { reasons: [] } })
+  })
+
   it('reports an invalid review event', () => {
     expect(decodeGatewayEvent('review', '{"step":"created"}')).toMatchObject({
       kind: 'error',

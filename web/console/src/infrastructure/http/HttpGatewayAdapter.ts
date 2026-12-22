@@ -17,8 +17,12 @@ export class HttpGatewayAdapter implements PaymentGatewayPort {
   }
 
   async recentPayments() {
-    const result = await this.request<{ payments: Payment[] }>('/v1/payments/recent?limit=100')
-    return result.payments
+    const result = await this.request<{ payments?: Payment[] | null }>('/v1/payments/recent?limit=100')
+    if (!Array.isArray(result.payments)) return []
+    return result.payments.map((payment) => ({
+      ...payment,
+      reasons: Array.isArray(payment.reasons) ? payment.reasons : [],
+    }))
   }
 
   async listReviews() {

@@ -73,7 +73,7 @@ export function decodeGatewayEvent(kind: string, payload: string): GatewayEvent 
           currency: value.currency,
           status: value.status,
           risk_score: value.risk_score,
-          reasons: value.reasons,
+          reasons: Array.isArray(value.reasons) ? value.reasons : [],
           merchant_category: value.merchant_category,
           created_at_unix_ms: occurredAt,
         },
@@ -107,7 +107,7 @@ function isPaymentEvent(value: Record<string, unknown>): value is Record<string,
   currency: string
   status: string
   risk_score: number
-  reasons: string[]
+  reasons?: string[] | null
   merchant_category: string
   created_at_unix_ms?: number
   occurred_at?: string
@@ -118,8 +118,7 @@ function isPaymentEvent(value: Record<string, unknown>): value is Record<string,
     && typeof value.currency === 'string'
     && typeof value.status === 'string'
     && typeof value.risk_score === 'number'
-    && Array.isArray(value.reasons)
-    && value.reasons.every((reason) => typeof reason === 'string')
+    && (value.reasons == null || (Array.isArray(value.reasons) && value.reasons.every((reason) => typeof reason === 'string')))
     && typeof value.merchant_category === 'string'
     && (value.created_at_unix_ms === undefined || typeof value.created_at_unix_ms === 'number')
     && (value.occurred_at === undefined || typeof value.occurred_at === 'string')
