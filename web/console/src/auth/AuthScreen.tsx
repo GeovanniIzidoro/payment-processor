@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from './context'
@@ -17,7 +17,7 @@ function initialView(): AuthView {
 
 export function AuthScreen() {
   const { t } = useTranslation()
-  const { login, register, verifyEmail, requestPasswordReset, resetPassword } = useAuth()
+  const { login, register, resendVerification, requestPasswordReset, resetPassword } = useAuth()
   const [view, setView] = useState<AuthView>(initialView)
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
@@ -25,33 +25,14 @@ export function AuthScreen() {
   const [password, setPassword] = useState('')
   const [passwordConfirmation, setPasswordConfirmation] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [submitting, setSubmitting] = useState(() =>
-    window.location.pathname === '/verify-email' && Boolean(new URLSearchParams(window.location.search).get('token')),
-  )
+  const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState(() => {
     const token = new URLSearchParams(window.location.search).get('token')
-    if (window.location.pathname === '/verify-email' && !token) return 'invalid_email_verification_token'
     if (window.location.pathname === '/reset-password' && !token) return 'invalid_password_reset_token'
     return ''
   })
   const [message, setMessage] = useState('')
   const resetToken = useRef(new URLSearchParams(window.location.search).get('token') || '')
-  const verifiedToken = useRef(false)
-
-  useEffect(() => {
-    if (window.location.pathname !== '/verify-email' || verifiedToken.current) return
-    verifiedToken.current = true
-    const token = new URLSearchParams(window.location.search).get('token')
-    if (!token) return
-    void verifyEmail(token).then(() => {
-      setMessage('email_verified')
-    }).catch((cause: unknown) => {
-      setError(errorCode(cause))
-    }).finally(() => {
-      setSubmitting(false)
-      window.history.replaceState(null, '', '/')
-    })
-  }, [verifyEmail])
 
   function changeView(nextView: AuthView) {
     setView(nextView)
@@ -128,6 +109,25 @@ export function AuthScreen() {
 
   const errorMessage = error ? t(`auth.errors.${error}`, { defaultValue: t('errors.requestFailed') }) : ''
   const successMessage = message ? t(`auth.messages.${message}`, { defaultValue: message }) : ''
+  const showResendAction = error === 'email_not_verified'
+
+  async function resendEmail() {
+    if (!email.trim()) {
+      setError('invalid_email')
+      return
+    }
+    setError('')
+    setMessage('')
+    setSubmitting(true)
+    try {
+      await resendVerification(email.trim())
+      setMessage('verification_email_if_needed')
+    } catch (cause) {
+      setError(errorCode(cause))
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   return (
     <AuthLayout>
@@ -139,6 +139,8 @@ export function AuthScreen() {
           submitting={submitting}
           error={errorMessage || error}
           successMessage={successMessage}
+          showResendAction={showResendAction}
+          onResend={resendEmail}
           onEmailChange={setEmail}
           onPasswordChange={setPassword}
           onTogglePassword={() => setShowPassword((shown) => !shown)}

@@ -17,6 +17,7 @@
     "liveEvents": "Eventos ao vivo",
     "operational": "Operacional",
     "offline": "Indisponível",
+    "retry": "Tentar novamente",
     "checking": "Verificando",
     "connected": "Conectado",
     "connecting": "Conectando",
@@ -297,6 +298,7 @@
     "merchantCategory": "Categoria do estabelecimento",
     "invalidAmount": "Informe um valor maior que zero.",
     "idempotency": "Chave de idempotência gerada automaticamente",
+    "retry": "Tentar novamente",
     "sending": "Enviando…",
     "authorize": "Autorizar pagamento"
   },

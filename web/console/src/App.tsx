@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -91,7 +91,7 @@ const presets = {
 function App() {
   return (
     <AuthProvider>
-      <AuthGate />
+      <ErrorBoundary><AuthGate /></ErrorBoundary>
     </AuthProvider>
   )
 }
@@ -118,6 +118,9 @@ function PaymentConsoleApp() {
   const [payments, setPayments] = useState<Payment[]>([])
   const [reviews, setReviews] = useState<Review[]>([])
   const [activity, setActivity] = useState<FeedRow[]>([])
+  const [paymentsLoading, setPaymentsLoading] = useState(false)
+  const [reviewsLoading, setReviewsLoading] = useState(false)
+  const [offline, setOffline] = useState(false)
   const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null)
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null)
   const [isPaymentModalOpen, setPaymentModalOpen] = useState(false)
@@ -168,13 +171,20 @@ function PaymentConsoleApp() {
       )
     }
 
-    const initialLoad = window.setTimeout(() => {
-      void refreshPayments().catch((cause: unknown) => {
+    const initialLoad = window.setTimeout(async () => {
+      try {
+        setPaymentsLoading(true)
+        setReviewsLoading(true)
+        await refreshPayments()
+        await refreshReviews()
+      } catch (cause: unknown) {
         if (active) setError(errorMessage(cause))
-      })
-      void refreshReviews().catch((cause: unknown) => {
-        if (active) setError(errorMessage(cause))
-      })
+      } finally {
+        if (active) {
+          setPaymentsLoading(false)
+          setReviewsLoading(false)
+        }
+      }
       checkHealth()
     }, 0)
 
@@ -197,10 +207,14 @@ function PaymentConsoleApp() {
           ].slice(0, 30))
         } else {
           setError(event.message)
+          setOffline(true)
         }
         void refreshReviews().catch((cause: unknown) => setError(errorMessage(cause)))
       },
-      setFeedState,
+      (state) => {
+        setFeedState(state)
+        setOffline(state === 'disconnected')
+      },
     )
     return () => {
       active = false
@@ -227,6 +241,25 @@ function PaymentConsoleApp() {
       document.removeEventListener('keydown', handleEscape)
     }
   }, [isNotificationsOpen])
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      // Ignore shortcuts when typing in an input
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement) {
+        return
+      }
+      if (event.key === 'n' || event.key === 'N') {
+        openPaymentModal()
+      }
+      if (event.key === '/') {
+        event.preventDefault()
+        const searchInput = document.querySelector('.search-input') as HTMLInputElement | null
+        searchInput?.focus()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
 
   useEffect(() => {
     if (!notice && !error) return
@@ -452,6 +485,16 @@ function PaymentConsoleApp() {
           </div>
         </header>
 
+        {offline && (
+          <div className="offline-banner" role="alert">
+            <span className="offline-icon"><Icon name="alert" /></span>
+            <span>{t('app.offline')}</span>
+            <button className="button button-secondary" type="button" onClick={() => { setOffline(false); void refreshPayments().catch(() => {}); void refreshReviews().catch(() => {}) }}>
+              {t('app.retry')}
+            </button>
+          </div>
+        )}
+
         <div className="page-content">
           <div className="page-heading">
             <div><div className="eyebrow"><span className="eyebrow-line" /> {t('app.paymentControlCenter')}</div><h1>{section === 'overview' ? operatorGreeting : sectionTitle}<span className="heading-period">.</span></h1><p>{section === 'overview' ? t('page.overviewDescription') : section === 'payments' ? t('page.paymentsDescription') : t('page.reviewsDescription')}</p></div>
@@ -459,10 +502,21 @@ function PaymentConsoleApp() {
           </div>
 
           <section className="stats-grid" aria-label={t('stats.label')}>
-            <StatCard label={t('stats.observed')} value={formatNumber(payments.length, locale)} detail={t('stats.recentActivity')} icon="pulse" tone="blue" />
-            <StatCard label={t('stats.approved')} value={formatNumber(payments.filter((payment) => payment.status === 'approved').length, locale)} detail={t('stats.authorized')} icon="check" tone="green" />
-            <StatCard label={t('stats.manualReview')} value={formatNumber(openReviews.length, locale)} detail={openReviews.length ? t('stats.casesNeedAttention') : t('stats.noCasesWaiting')} icon="shield" tone="amber" />
-            <StatCard label={t('stats.liveStream')} value={feedState === 'connected' ? t('stats.live') : t('stats.paused')} detail={feedState === 'connected' ? t('stats.receivingEvents') : t('stats.reconnecting')} icon="activity" tone={feedState === 'connected' ? 'green' : 'slate'} />
+            {paymentsLoading || reviewsLoading ? (
+              <div className="skeleton-row">
+                <div className="skeleton skeleton-stat" />
+                <div className="skeleton skeleton-stat" />
+                <div className="skeleton skeleton-stat" />
+                <div className="skeleton skeleton-stat" />
+              </div>
+            ) : (
+              <>
+                <StatCard label={t('stats.observed')} value={formatNumber(payments.length, locale)} detail={t('stats.recentActivity')} icon="pulse" tone="blue" />
+                <StatCard label={t('stats.approved')} value={formatNumber(payments.filter((payment) => payment.status === 'approved').length, locale)} detail={t('stats.authorized')} icon="check" tone="green" />
+                <StatCard label={t('stats.manualReview')} value={formatNumber(openReviews.length, locale)} detail={openReviews.length ? t('stats.casesNeedAttention') : t('stats.noCasesWaiting')} icon="shield" tone="amber" />
+                <StatCard label={t('stats.liveStream')} value={feedState === 'connected' ? t('stats.live') : t('stats.paused')} detail={feedState === 'connected' ? t('stats.receivingEvents') : t('stats.reconnecting')} icon="activity" tone={feedState === 'connected' ? 'green' : 'slate'} />
+              </>
+            )}
           </section>
 
           {section !== 'reviews' && (
@@ -649,7 +703,7 @@ function ReviewTable({ reviews, hasAnyReviews, onSelect, onCreate }: { reviews: 
       </div>
     )
   }
-  return <div className="table-scroll"><table><thead><tr><th>{t('reviews.payment')}</th><th>{t('reviews.amount')}</th><th>{t('reviews.risk')}</th><th>{t('reviews.recommendation')}</th><th>{t('reviews.status')}</th><th /></tr></thead><tbody>{reviews.map((review) => <tr key={review.payment_id} onClick={() => onSelect(review)} className="clickable-row"><td><span className="payment-ref">{shortId(review.payment_id)}</span><small>{review.merchant_category}</small></td><td className="amount-cell">{formatMoney(review.amount_cents, review.currency, locale)}</td><td><RiskScore score={review.risk_score} /></td><td><Recommendation value={review.recommendation} /></td><td><StatusBadge value={review.status} /></td><td><button className="row-action" aria-label={t('reviews.open', { id: review.payment_id })}><Icon name="arrow-right" /></button></td></tr>)}</tbody></table></div>
+  return <div className="table-scroll"><table><thead><tr><th>{t('reviews.payment')}</th><th>{t('reviews.account')}</th><th>{t('reviews.amount')}</th><th>{t('reviews.risk')}</th><th>{t('reviews.recommendation')}</th><th>{t('reviews.status')}</th><th /></tr></thead><tbody>{reviews.map((review) => <tr key={review.payment_id} onClick={() => onSelect(review)} className="clickable-row"><td><span className="payment-ref">{shortId(review.payment_id)}</span><small>{review.merchant_category}</small></td><td className="muted-cell" title={review.account_id || ''}>{review.account_id ? shortId(review.account_id) : t('reviews.notProvided')}</td><td className="amount-cell">{formatMoney(review.amount_cents, review.currency, locale)}</td><td><RiskScore score={review.risk_score} /></td><td><Recommendation value={review.recommendation} /></td><td><StatusBadge value={review.status} /></td><td><button className="row-action" aria-label={t('reviews.open', { id: review.payment_id })}><Icon name="arrow-right" /></button></td></tr>)}</tbody></table></div>
 }
 
 function PaymentTable({ payments, hasAnyPayments, onSelect, onCreate }: { payments: Payment[]; hasAnyPayments: boolean; onSelect: (payment: Payment) => void; onCreate?: () => void }) {
@@ -745,6 +799,7 @@ function PaymentModal({
   const [form, setForm] = useState<PaymentForm>({ ...presets[initialPreset] })
   const [submitting, setSubmitting] = useState(false)
   const [localError, setLocalError] = useState('')
+  const [lastInput, setLastInput] = useState<{ account_id: string; card_fingerprint: string; amount_cents: number; currency: string; merchant_category: string } | null>(null)
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -774,14 +829,29 @@ function PaymentModal({
     }
     setSubmitting(true)
     setLocalError('')
+    const input = {
+      account_id: accountId,
+      card_fingerprint: form.cardFingerprint.trim(),
+      amount_cents: Math.round(amount * 100),
+      currency: form.currency,
+      merchant_category: form.merchantCategory.trim(),
+    }
+    setLastInput(input)
     try {
-      await onSubmit({
-        account_id: accountId,
-        card_fingerprint: form.cardFingerprint.trim(),
-        amount_cents: Math.round(amount * 100),
-        currency: form.currency,
-        merchant_category: form.merchantCategory.trim(),
-      })
+      await onSubmit(input)
+    } catch (cause) {
+      setLocalError(errorMessage(cause))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function retry() {
+    if (!lastInput) return
+    setSubmitting(true)
+    setLocalError('')
+    try {
+      await onSubmit(lastInput)
     } catch (cause) {
       setLocalError(errorMessage(cause))
     } finally {
@@ -880,7 +950,16 @@ function PaymentModal({
             </label>
           </div>
 
-          {localError && <p className="form-error" role="alert">{localError}</p>}
+          {localError && (
+            <div className="form-error-wrap" role="alert">
+              <p className="form-error">{localError}</p>
+              {lastInput && (
+                <button type="button" className="button button-secondary" onClick={retry} disabled={submitting}>
+                  <Icon name="refresh-cw" /> {t('modal.retry')}
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="modal-footer">
             <span><Icon name="lock" /> {t('modal.idempotency')}</span>
@@ -978,6 +1057,14 @@ function ReviewDrawer({
   const [localError, setLocalError] = useState('')
   const [confirmDecision, setConfirmDecision] = useState(false)
   const [pendingDecision, setPendingDecision] = useState<ReviewDecision | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  async function copyPaymentId() {
+    if (!navigator.clipboard) return
+    await navigator.clipboard.writeText(review.payment_id)
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 2000)
+  }
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -1027,6 +1114,9 @@ function ReviewDrawer({
               <StatusBadge value={review.status} />
             </div>
           </div>
+          <button type="button" className="icon-button" onClick={copyPaymentId} disabled={busy} aria-label={t('payments.copyId')}>
+            {copied ? <Check className="icon" aria-hidden="true" /> : <Copy className="icon" aria-hidden="true" />}
+          </button>
           <button className="icon-button" onClick={onClose} disabled={busy} aria-label={t('modal.close')}><Icon name="close" /></button>
         </div>
 
@@ -1075,8 +1165,8 @@ function ReviewDrawer({
               <span className="eyebrow">{t('reviews.humanDecision')}</span>
               <small>{t('reviews.chooseOutcome')}</small>
             </div>
-            {localError && <p className="form-error" role="alert">{localError}</p>}
             <div className="decision-buttons">
+              {localError && <p className="form-error" role="alert">{localError}</p>}
               <button className="button button-secondary" disabled={busy || confirmDecision} onClick={() => requestDecision('denied')}><Icon name="close" /> {t('reviews.deny')}</button>
               <button className="button button-approve" disabled={busy || confirmDecision} onClick={() => requestDecision('approved')}><Icon name="check" /> {t('reviews.approve')}</button>
             </div>
@@ -1177,7 +1267,7 @@ function relativeTime(timestamp: number, locale: string, justNow: string) {
   return formatter.format(-Math.floor(seconds / 86400), 'day')
 }
 
-type IconName = 'grid' | 'arrows' | 'inbox' | 'dots' | 'chevron-right' | 'bell' | 'plus' | 'pulse' | 'check' | 'shield' | 'activity' | 'bolt' | 'arrow-right' | 'spark' | 'close' | 'refresh' | 'lock' | 'alert'
+type IconName = 'grid' | 'arrows' | 'inbox' | 'dots' | 'chevron-right' | 'bell' | 'plus' | 'pulse' | 'check' | 'shield' | 'activity' | 'bolt' | 'arrow-right' | 'spark' | 'close' | 'refresh' | 'refresh-cw' | 'lock' | 'alert'
 
 const iconComponents: Record<IconName, LucideIcon> = {
   grid: LayoutDashboard,
@@ -1196,6 +1286,7 @@ const iconComponents: Record<IconName, LucideIcon> = {
   spark: Sparkles,
   close: X,
   refresh: RefreshCw,
+  'refresh-cw': RefreshCw,
   lock: LockKeyhole,
   alert: CircleAlert,
 }
@@ -1203,6 +1294,42 @@ const iconComponents: Record<IconName, LucideIcon> = {
 function Icon({ name }: { name: IconName }) {
   const Component = iconComponents[name]
   return <Component className="icon" aria-hidden="true" />
+}
+
+class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean; error: string | null }> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props)
+    this.state = { hasError: false, error: null }
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, error: error.message }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="modal-backdrop" style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.5)' }}>
+          <section className="account-modal" style={{ maxWidth: '420px', padding: 'var(--space-8)' }}>
+            <div className="account-modal-header">
+              <div>
+                <span className="eyebrow">Error</span>
+                <h2 id="error-title">Something went wrong</h2>
+              </div>
+              <button className="icon-button" onClick={() => window.location.reload()} aria-label="Dismiss"><Icon name="close" /></button>
+            </div>
+            <p className="form-error" role="alert">{this.state.error}</p>
+            <div className="account-actions">
+              <button className="button button-primary" type="button" onClick={() => window.location.reload()}>
+                Retry
+              </button>
+            </div>
+          </section>
+        </div>
+      )
+    }
+    return this.props.children
+  }
 }
 
 export default App

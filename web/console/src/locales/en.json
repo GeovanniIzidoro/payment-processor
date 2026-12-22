@@ -17,6 +17,7 @@
     "liveEvents": "Live events",
     "operational": "Operational",
     "offline": "Offline",
+    "retry": "Retry",
     "checking": "Checking",
     "connected": "Connected",
     "connecting": "Connecting",
@@ -297,6 +298,7 @@
     "merchantCategory": "Merchant category",
     "invalidAmount": "Enter an amount greater than zero.",
     "idempotency": "Idempotency key generated automatically",
+    "retry": "Retry",
     "sending": "Sending…",
     "authorize": "Authorize payment"
   },

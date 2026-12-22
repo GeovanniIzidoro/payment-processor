@@ -8,10 +8,12 @@ type LoginFormProps = {
   submitting: boolean
   error: string
   successMessage?: string
+  showResendAction?: boolean
   onEmailChange: (value: string) => void
   onPasswordChange: (value: string) => void
   onTogglePassword: () => void
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void
+  onResend: () => void
   onForgot: () => void
   onCreateAccount: () => void
 }
@@ -23,10 +25,12 @@ export function LoginForm({
   submitting,
   error,
   successMessage,
+  showResendAction = false,
   onEmailChange,
   onPasswordChange,
   onTogglePassword,
   onSubmit,
+  onResend,
   onForgot,
   onCreateAccount,
 }: LoginFormProps) {
@@ -42,6 +46,16 @@ export function LoginForm({
       {error && (
         <div className="auth-alert auth-alert-error" role="alert">
           <div>{error}</div>
+          {showResendAction && (
+            <button
+              type="button"
+              className="auth-alert-action"
+              onClick={onResend}
+              disabled={submitting}
+            >
+              {t('auth.resendNow')}
+            </button>
+          )}
         </div>
       )}
       {successMessage && (
