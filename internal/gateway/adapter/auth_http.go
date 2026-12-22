@@ -114,9 +114,13 @@ func (h *AuthHandler) register(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	message := "email_verification_sent"
+	if user.EmailVerified {
+		message = "account_created"
+	}
 	writeAuthJSON(w, http.StatusCreated, map[string]any{
 		"user":    toUserResponse(user),
-		"message": "email_verification_sent",
+		"message": message,
 	})
 }
 
@@ -318,13 +322,12 @@ func authenticatedUser(ctx context.Context) (domain.User, bool) {
 }
 
 func decodeAuthJSON(w http.ResponseWriter, r *http.Request, target any) error {
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16))
-	if err := decoder.Decode(target); err != nil {
-		return fmt.Errorf("decode auth request: %w", err)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<16))
+	if err != nil {
+		return fmt.Errorf("read auth request: %w", err)
 	}
-	var trailing any
-	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
-		return fmt.Errorf("auth request contains trailing data")
+	if err := json.Unmarshal(body, target); err != nil {
+		return fmt.Errorf("decode auth request: %w", err)
 	}
 	return nil
 }
