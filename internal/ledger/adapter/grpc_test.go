@@ -163,6 +163,30 @@ func TestServerAuthorize(t *testing.T) {
 			wantCode: codes.InvalidArgument,
 		},
 		{
+			name: "invalid account UUID returns InvalidArgument",
+			req: &ledgerv1.AuthorizeRequest{
+				IdempotencyKey: "key-4b",
+				AccountId:      "not-a-uuid",
+				AmountCents:    500,
+				Currency:       "BRL",
+			},
+			repo:     &repoStub{persistErr: domain.ErrInvalidAccountID},
+			fraud:    &fraudStub{decision: domain.Decision{Status: domain.StatusDenied}},
+			wantCode: codes.InvalidArgument,
+		},
+		{
+			name: "invalid currency returns InvalidArgument",
+			req: &ledgerv1.AuthorizeRequest{
+				IdempotencyKey: "key-4c",
+				AccountId:      "acct-1",
+				AmountCents:    500,
+				Currency:       "X",
+			},
+			repo:     &repoStub{persistErr: domain.ErrInvalidCurrency},
+			fraud:    &fraudStub{decision: domain.Decision{Status: domain.StatusDenied}},
+			wantCode: codes.InvalidArgument,
+		},
+		{
 			name: "idempotency conflict returns AlreadyExists",
 			req: &ledgerv1.AuthorizeRequest{
 				IdempotencyKey: "key-5",

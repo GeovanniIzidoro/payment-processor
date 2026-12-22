@@ -74,6 +74,12 @@ func (f *authRepositoryFake) VerifyEmail(_ context.Context, tokenHash []byte, _ 
 	return nil
 }
 
+func (f *authRepositoryFake) MarkEmailVerified(_ context.Context, _ string, _ time.Time) error {
+	f.credentials.User.EmailVerified = true
+	f.user.EmailVerified = true
+	return nil
+}
+
 func (f *authRepositoryFake) DeleteUnverifiedUser(_ context.Context, _ string) error {
 	f.deletedUnverified = true
 	return nil
@@ -258,5 +264,35 @@ func TestRequestPasswordResetDoesNotRevealUnknownAccounts(t *testing.T) {
 	}
 	if err := service.RequestPasswordReset(context.Background(), "not-an-email"); err != nil {
 		t.Fatalf("RequestPasswordReset() for malformed email error = %v", err)
+	}
+}
+
+func TestRegisterAndLoginWithoutEmailVerification(t *testing.T) {
+	repository := &authRepositoryFake{}
+	mailer := &authMailerFake{err: errors.New("smtp disabled")}
+	service := NewAuthService(repository, mailer).WithEmailVerification(false)
+
+	user, err := service.Register(context.Background(), RegisterInput{
+		FirstName: "Ada",
+		LastName:  "Lovelace",
+		Email:     "ada@example.com",
+		Password:  "a-long-test-password",
+	})
+	if err != nil {
+		t.Fatalf("Register() error = %v", err)
+	}
+	if !user.EmailVerified || !repository.user.EmailVerified {
+		t.Fatal("Register() did not mark user as verified when verification is disabled")
+	}
+	if mailer.verificationToken != "" {
+		t.Fatal("Register() sent verification email even though verification is disabled")
+	}
+
+	loggedIn, token, err := service.Login(context.Background(), "ada@example.com", "a-long-test-password")
+	if err != nil {
+		t.Fatalf("Login() error = %v", err)
+	}
+	if loggedIn.ID != user.ID || token == "" {
+		t.Fatalf("Login() = %+v token %q", loggedIn, token)
 	}
 }
