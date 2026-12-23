@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import {
   Activity,
@@ -144,17 +145,20 @@ function PaymentConsoleApp() {
     const result = await gateway.recentPayments()
     setPayments(result)
     setActivity((current) => {
-      const liveRows = current.filter((row) => row.kind === 'review')
       const historicalRows = result.map((payment) => ({
         id: `payment-${payment.payment_id}`,
         kind: 'payment' as const,
         payment,
+        progress: current.find((row) => row.progress?.payment_id === payment.payment_id)?.progress,
         occurredAt: payment.created_at_unix_ms,
       }))
       const livePayments = current.filter(
         (row) => row.kind === 'payment' && row.payment && !result.some((item) => item.payment_id === row.payment?.payment_id),
       )
-      return [...livePayments, ...historicalRows, ...liveRows].sort((a, b) => b.occurredAt - a.occurredAt).slice(0, 30)
+      const pendingReviewRows = current.filter(
+        (row) => row.kind === 'review' && row.progress && !result.some((payment) => payment.payment_id === row.progress?.payment_id),
+      )
+      return [...livePayments, ...historicalRows, ...pendingReviewRows].sort((a, b) => b.occurredAt - a.occurredAt).slice(0, 30)
     })
   }, [])
 
@@ -197,15 +201,7 @@ function PaymentConsoleApp() {
           setActivity((current) => upsertPaymentActivity(current, event.payment))
         } else if (event.kind === 'review') {
           if (isUserFacingReviewProgress(event.progress)) {
-            setActivity((current) => [
-              {
-                id: `review-${event.progress.payment_id}-${event.progress.at}-${crypto.randomUUID()}`,
-                kind: 'review' as const,
-                progress: event.progress,
-                occurredAt: Date.parse(event.progress.at) || Date.now(),
-              },
-              ...current,
-            ].slice(0, 30))
+              setActivity((current) => upsertReviewProgress(current, event.progress))
           }
         } else {
           setError(event.message)
@@ -670,11 +666,12 @@ function PanelHeading({ title, subtitle, action }: { title: string; subtitle: st
 function ActivityFeed({ rows }: { rows: FeedRow[] }) {
   const { t, i18n } = useTranslation()
   const locale = intlLocale(i18n.resolvedLanguage)
-  if (!rows.length) return <div className="empty-state"><div className="empty-icon"><Icon name="activity" /></div><strong>{t('activity.waiting')}</strong><p>{t('activity.empty')}</p></div>
-  return <div className="activity-list">{rows.slice(0, 9).map((row) => {
+  const paymentRows = rows.filter((row) => row.kind === 'payment' && row.payment)
+  if (!paymentRows.length) return <div className="empty-state"><div className="empty-icon"><Icon name="activity" /></div><strong>{t('activity.waiting')}</strong><p>{t('activity.empty')}</p></div>
+  return <div className="activity-list">{paymentRows.slice(0, 9).map((row) => {
     const payment = row.payment
     const review = row.progress
-    return <article className="activity-row" key={row.id}><div className={`activity-icon ${row.kind === 'review' ? 'review' : payment?.status || 'unknown'}`}><Icon name={row.kind === 'review' ? 'spark' : payment?.status === 'approved' ? 'check' : payment?.status === 'denied' ? 'close' : 'shield'} /></div><div className="activity-copy"><strong>{row.kind === 'review' ? reviewActivityLabel(review?.step || '', t) : t('activity.payment', { status: formatStatus(payment?.status || 'unknown', t) })}</strong><span>{row.kind === 'review' ? t('activity.case', { id: shortId(review?.payment_id || '') }) : `${shortId(payment?.payment_id || '')} · ${payment?.merchant_category || t('activity.paymentCategory')}`}</span></div><div className="activity-meta"><strong>{payment ? formatMoney(payment.amount_cents, payment.currency, locale) : t('activity.reviewEvent')}</strong><span>{relativeTime(row.occurredAt, locale, t('common.justNow'))}</span></div></article>
+    return <article className="activity-row" key={row.id}><div className={`activity-icon ${payment?.status || 'unknown'}`}><Icon name={payment?.status === 'approved' ? 'check' : payment?.status === 'denied' ? 'close' : 'shield'} /></div><div className="activity-copy"><strong>{t('activity.payment', { status: formatStatus(payment?.status || 'unknown', t) })}</strong><span>{`${shortId(payment?.payment_id || '')} · ${payment?.merchant_category || t('activity.paymentCategory')}`}</span></div><div className="activity-meta"><strong className="activity-meta-value">{payment ? formatMoney(payment.amount_cents, payment.currency, locale) : t('activity.reviewEvent')}{review && <span className="activity-progress-inline">{reviewActivityLabel(review.step, t)}</span>}</strong><span>{relativeTime(row.occurredAt, locale, t('common.justNow'))}</span></div></article>
   })}</div>
 }
 
@@ -1154,19 +1151,20 @@ function ReviewDrawer({
           </div>
         )}
 
-        {confirmDecision && pendingDecision && (
-          <div className="decision-confirm-backdrop" onMouseDown={(event) => event.target === event.currentTarget && cancelDecision()}>
-            <section className="decision-confirmation" role="dialog" aria-modal="true" aria-labelledby="decision-confirm-title">
-              <span className="eyebrow">{t('reviews.confirmTitle')}</span>
-              <h2 id="decision-confirm-title">{t('reviews.confirmMessage', { decision: pendingDecision === 'approved' ? t('reviews.approve') : t('reviews.deny') })}</h2>
-              <div className="decision-confirm-actions">
-                <button className="button button-secondary" type="button" onClick={cancelDecision} disabled={busy}>{t('reviews.confirmCancel')}</button>
-                <button className="button button-primary" type="button" onClick={executeDecision} disabled={busy}>{t('reviews.confirmAction')}</button>
-              </div>
-            </section>
-          </div>
-        )}
       </aside>
+      {confirmDecision && pendingDecision && createPortal(
+        <div className="decision-confirm-backdrop" onMouseDown={(event) => event.target === event.currentTarget && cancelDecision()}>
+          <section className="decision-confirmation" role="dialog" aria-modal="true" aria-labelledby="decision-confirm-title">
+            <span className="eyebrow">{t('reviews.confirmTitle')}</span>
+            <h2 id="decision-confirm-title">{t('reviews.confirmMessage', { decision: pendingDecision === 'approved' ? t('reviews.approve') : t('reviews.deny') })}</h2>
+            <div className="decision-confirm-actions">
+              <button className="button button-secondary" type="button" onClick={cancelDecision} disabled={busy}>{t('reviews.confirmCancel')}</button>
+              <button className="button button-primary" type="button" onClick={executeDecision} disabled={busy}>{t('reviews.confirmAction')}</button>
+            </div>
+          </section>
+        </div>,
+        document.body,
+      )}
     </div>
   )
 }
@@ -1180,13 +1178,32 @@ function upsertPayment(items: Payment[], payment: Payment) {
 }
 
 function upsertPaymentActivity(items: FeedRow[], payment: Payment) {
+  const progress = items.find((row) => row.progress?.payment_id === payment.payment_id)?.progress
   const next = [{
     id: `payment-${payment.payment_id}`,
     kind: 'payment' as const,
     payment,
+    progress,
     occurredAt: payment.created_at_unix_ms || Date.now(),
-  }, ...items.filter((row) => row.id !== `payment-${payment.payment_id}`)]
+  }, ...items.filter((row) => row.payment?.payment_id !== payment.payment_id && row.progress?.payment_id !== payment.payment_id)]
   return next.sort((a, b) => b.occurredAt - a.occurredAt).slice(0, 30)
+}
+
+function upsertReviewProgress(items: FeedRow[], progress: ReviewProgress) {
+  const paymentIndex = items.findIndex((row) => row.payment?.payment_id === progress.payment_id)
+  if (paymentIndex >= 0) {
+    return items.map((row, index) => index === paymentIndex ? { ...row, progress } : row)
+  }
+
+  return [
+    {
+      id: `review-${progress.payment_id}`,
+      kind: 'review' as const,
+      progress,
+      occurredAt: Date.parse(progress.at) || Date.now(),
+    },
+    ...items.filter((row) => row.progress?.payment_id !== progress.payment_id),
+  ].slice(0, 30)
 }
 
 function errorMessage(cause: unknown) {

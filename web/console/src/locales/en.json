@@ -182,8 +182,8 @@
     "progress": "progress",
     "paymentCategory": "Payment",
     "investigationUpdated": "Investigation updated",
-    "investigationStarted": "Risk review started",
-    "investigationCompleted": "Risk review completed",
+    "investigationStarted": "Review started",
+    "investigationCompleted": "Review completed",
     "live": "LIVE",
     "connecting": "CONNECTING",
     "reconnecting": "RECONNECTING"

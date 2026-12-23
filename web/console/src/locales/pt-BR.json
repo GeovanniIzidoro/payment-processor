@@ -182,8 +182,8 @@
     "progress": "andamento",
     "paymentCategory": "Pagamento",
     "investigationUpdated": "Investigação atualizada",
-    "investigationStarted": "Análise de risco iniciada",
-    "investigationCompleted": "Análise de risco concluída",
+    "investigationStarted": "Análise iniciada",
+    "investigationCompleted": "Análise concluída",
     "live": "AO VIVO",
     "connecting": "CONECTANDO",
     "reconnecting": "RECONECTANDO"
