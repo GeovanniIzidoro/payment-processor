@@ -53,8 +53,8 @@ export class PaymentConsole {
   }
 }
 
-export function isHumanDecisionProgress(progress: ReviewProgress) {
-  return progress.step === 'human_decision'
+export function isUserFacingReviewProgress(progress: ReviewProgress) {
+  return progress.step === 'investigation_started' || progress.step === 'investigation_completed'
 }
 
 export function decodeGatewayEvent(kind: string, payload: string): GatewayEvent {

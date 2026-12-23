@@ -27,7 +27,7 @@ import {
   Zap,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { isHumanDecisionProgress, PaymentConsole } from './application/console'
+import { isUserFacingReviewProgress, PaymentConsole } from './application/console'
 import type { ConnectionState } from './application/console'
 import { HttpGatewayAdapter } from './infrastructure/http/HttpGatewayAdapter'
 import type { Payment, Review, ReviewDecision, ReviewProgress } from './domain/models'
@@ -196,7 +196,7 @@ function PaymentConsoleApp() {
           setPayments((current) => upsertPayment(current, event.payment))
           setActivity((current) => upsertPaymentActivity(current, event.payment))
         } else if (event.kind === 'review') {
-          if (!isHumanDecisionProgress(event.progress)) {
+          if (isUserFacingReviewProgress(event.progress)) {
             setActivity((current) => [
               {
                 id: `review-${event.progress.payment_id}-${event.progress.at}-${crypto.randomUUID()}`,
@@ -674,8 +674,16 @@ function ActivityFeed({ rows }: { rows: FeedRow[] }) {
   return <div className="activity-list">{rows.slice(0, 9).map((row) => {
     const payment = row.payment
     const review = row.progress
-    return <article className="activity-row" key={row.id}><div className={`activity-icon ${row.kind === 'review' ? 'review' : payment?.status || 'unknown'}`}><Icon name={row.kind === 'review' ? 'spark' : payment?.status === 'approved' ? 'check' : payment?.status === 'denied' ? 'close' : 'shield'} /></div><div className="activity-copy"><strong>{row.kind === 'review' ? review?.detail || t('activity.investigationUpdated') : t('activity.payment', { status: formatStatus(payment?.status || 'unknown', t) })}</strong><span>{row.kind === 'review' ? t('activity.case', { id: shortId(review?.payment_id || ''), step: review?.step || t('activity.progress') }) : `${shortId(payment?.payment_id || '')} · ${payment?.merchant_category || t('activity.paymentCategory')}`}</span></div><div className="activity-meta"><strong>{payment ? formatMoney(payment.amount_cents, payment.currency, locale) : t('activity.reviewEvent')}</strong><span>{relativeTime(row.occurredAt, locale, t('common.justNow'))}</span></div></article>
+    return <article className="activity-row" key={row.id}><div className={`activity-icon ${row.kind === 'review' ? 'review' : payment?.status || 'unknown'}`}><Icon name={row.kind === 'review' ? 'spark' : payment?.status === 'approved' ? 'check' : payment?.status === 'denied' ? 'close' : 'shield'} /></div><div className="activity-copy"><strong>{row.kind === 'review' ? reviewActivityLabel(review?.step || '', t) : t('activity.payment', { status: formatStatus(payment?.status || 'unknown', t) })}</strong><span>{row.kind === 'review' ? t('activity.case', { id: shortId(review?.payment_id || '') }) : `${shortId(payment?.payment_id || '')} · ${payment?.merchant_category || t('activity.paymentCategory')}`}</span></div><div className="activity-meta"><strong>{payment ? formatMoney(payment.amount_cents, payment.currency, locale) : t('activity.reviewEvent')}</strong><span>{relativeTime(row.occurredAt, locale, t('common.justNow'))}</span></div></article>
   })}</div>
+}
+
+function reviewActivityLabel(step: string, t: TFunction) {
+  return step === 'investigation_started'
+    ? t('activity.investigationStarted')
+    : step === 'investigation_completed'
+      ? t('activity.investigationCompleted')
+      : t('activity.investigationUpdated')
 }
 
 function ReviewTable({ reviews, hasAnyReviews, onSelect, onCreate }: { reviews: Review[]; hasAnyReviews: boolean; onSelect: (review: Review) => void; onCreate?: () => void }) {
@@ -880,7 +888,12 @@ function PaymentModal({
                 value={form.accountId}
                 onChange={(event) => setForm({ ...form, accountId: event.target.value })}
               />
-              <small className="field-hint">{t('modal.accountHint')}</small>
+              <span className="account-id-guidance">
+                <small className="field-hint">{t('modal.accountFormatHint')}</small>
+                <small className="account-character-count">
+                  {t('modal.accountCharacterCount', { count: form.accountId.length })}
+                </small>
+              </span>
             </label>
 
             <label className="field span-two">

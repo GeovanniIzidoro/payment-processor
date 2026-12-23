@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { PaymentConsole, decodeGatewayEvent, isHumanDecisionProgress } from './console'
+import { PaymentConsole, decodeGatewayEvent, isUserFacingReviewProgress } from './console'
 import type { PaymentGatewayPort } from './console'
 import type { PaymentRequest } from '../domain/models'
 
@@ -74,18 +74,21 @@ describe('decodeGatewayEvent', () => {
   })
 })
 
-describe('isHumanDecisionProgress', () => {
-  it('identifies decisions so they are not duplicated as investigation activity', () => {
-    expect(isHumanDecisionProgress({
+describe('isUserFacingReviewProgress', () => {
+  it.each(['investigation_started', 'investigation_completed'])('keeps the high-level %s update', (step) => {
+    expect(isUserFacingReviewProgress({
       payment_id: 'p-1',
-      step: 'human_decision',
-      detail: 'approved by Admin User',
+      step,
+      detail: 'internal details are not rendered',
       at: '2026-01-01T00:00:00.000Z',
     })).toBe(true)
-    expect(isHumanDecisionProgress({
+  })
+
+  it.each(['created', 'tool_call', 'human_decision'])('hides the internal %s event', (step) => {
+    expect(isUserFacingReviewProgress({
       payment_id: 'p-1',
-      step: 'created',
-      detail: 'manual review created',
+      step,
+      detail: 'internal details are not rendered',
       at: '2026-01-01T00:00:00.000Z',
     })).toBe(false)
   })
