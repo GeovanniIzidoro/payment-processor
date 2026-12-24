@@ -1,0 +1,34 @@
+groups:
+  - name: payment-processor-operations
+    rules:
+      - alert: PaymentProcessorServiceUnavailable
+        expr: up{job=~"gateway|ledger|fraud|investigator"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} metrics endpoint is unavailable"
+          description: "Prometheus has not scraped {{ $labels.job }} successfully for two minutes."
+      - alert: LedgerOutboxBacklogGrowing
+        expr: ledger_outbox_unpublished > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ledger outbox backlog is above 100 events"
+          description: "Check Kafka health and the ledger outbox relay."
+      - alert: AuthenticationEmailDeliveryFailing
+        expr: increase(gateway_auth_mail_delivery_failures_total[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Authentication email delivery failed"
+          description: "Check SMTP configuration, credentials, and connectivity."
+      - alert: GatewayServerErrorRateHigh
+        expr: sum(rate(gateway_http_request_duration_seconds_count{code=~"5.."}[5m])) / clamp_min(sum(rate(gateway_http_request_duration_seconds_count[5m])), 0.001) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Gateway server error rate exceeded 5%"
+          description: "Inspect Gateway logs and dependency health."

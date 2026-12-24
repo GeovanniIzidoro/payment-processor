@@ -50,6 +50,19 @@ func (f *authRepositoryFake) HasWorkspaceAccess(_ context.Context, userID, works
 	return userID == f.user.ID && workspaceID == f.user.WorkspaceID, nil
 }
 
+func (f *authRepositoryFake) WorkspaceRole(_ context.Context, userID, workspaceID string) (string, bool, error) {
+	return "owner", userID == f.user.ID && workspaceID == f.user.WorkspaceID, nil
+}
+func (f *authRepositoryFake) ListWorkspaceMembers(context.Context, string) ([]domain.WorkspaceMember, error) {
+	return nil, nil
+}
+func (f *authRepositoryFake) SetWorkspaceMemberRole(context.Context, string, string, string, string) error {
+	return nil
+}
+func (f *authRepositoryFake) AddWorkspaceMemberByEmail(context.Context, string, string, string, string) error {
+	return nil
+}
+
 func (f *authRepositoryFake) CreateSession(_ context.Context, _ string, tokenHash []byte, expiresAt time.Time) error {
 	f.sessionTokenHash = tokenHash
 	f.sessionExpiresAt = expiresAt

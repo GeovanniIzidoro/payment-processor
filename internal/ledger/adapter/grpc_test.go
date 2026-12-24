@@ -342,6 +342,7 @@ func TestServerListReviews(t *testing.T) {
 					AmountCents:      9900,
 					Currency:         "USD",
 					MerchantCategory: "electronics",
+					RiskScore:        0.73,
 					CreatedAt:        created,
 					UpdatedAt:        updated,
 				},
@@ -358,7 +359,7 @@ func TestServerListReviews(t *testing.T) {
 		rv := resp.GetReviews()[0]
 		if rv.GetPaymentId() != "pay-1" || rv.GetAccountId() != "c0f4b69f-ffb7-4bce-b4d2-cf4522b67ac6" || rv.GetAccountName() != "Primary account" || rv.GetStatus() != "resolved" || rv.GetReport() != "looks safe" ||
 			rv.GetRecommendation() != "approve" || rv.GetDecision() != "approved" || rv.GetDecidedBy() != "alice" ||
-			rv.GetAmountCents() != 9900 || rv.GetCurrency() != "USD" || rv.GetMerchantCategory() != "electronics" ||
+			rv.GetAmountCents() != 9900 || rv.GetCurrency() != "USD" || rv.GetMerchantCategory() != "electronics" || rv.GetRiskScore() != 0.73 ||
 			rv.GetCreatedAtUnixMs() != created.UnixMilli() || rv.GetUpdatedAtUnixMs() != updated.UnixMilli() {
 			t.Fatalf("review = %#v", rv)
 		}

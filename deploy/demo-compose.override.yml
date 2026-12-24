@@ -1,0 +1,24 @@
+services:
+  postgres:
+    ports: !override ["127.0.0.1:25432:5432"]
+  redpanda:
+    ports: !override ["127.0.0.1:29092:19092"]
+  fraud:
+    ports: !override ["127.0.0.1:29002:9002"]
+  ledger:
+    ports: !override ["127.0.0.1:29001:9001"]
+  gateway:
+    ports: !override ["127.0.0.1:28080:8080"]
+  mailpit:
+    ports: !override ["127.0.0.1:28025:8025"]
+  console:
+    ports: !override ["127.0.0.1:23001:80"]
+  prometheus:
+    ports: !override ["127.0.0.1:29090:9090"]
+  grafana:
+    ports: !override ["127.0.0.1:23000:3000"]
+  jaeger:
+    ports: !override
+      - "127.0.0.1:26686:16686"
+      - "127.0.0.1:24317:4317"
+      - "127.0.0.1:24318:4318"

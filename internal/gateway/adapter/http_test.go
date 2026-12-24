@@ -43,6 +43,8 @@ type ledgerStub struct {
 	recentResponse *ledgerv1.GetRecentPaymentsResponse
 	recentError    error
 	recentRequest  *ledgerv1.GetRecentPaymentsRequest
+	historyResponse *ledgerv1.GetAccountHistoryResponse
+	historyRequest  *ledgerv1.GetAccountHistoryRequest
 }
 
 func (s *ledgerStub) Authorize(_ context.Context, req *ledgerv1.AuthorizeRequest, _ ...grpc.CallOption) (*ledgerv1.AuthorizeResponse, error) {
@@ -60,8 +62,9 @@ func (s *ledgerStub) CreateAccount(_ context.Context, req *ledgerv1.CreateAccoun
 	return s.createAccountResponse, s.createAccountError
 }
 
-func (s *ledgerStub) GetAccountHistory(context.Context, *ledgerv1.GetAccountHistoryRequest, ...grpc.CallOption) (*ledgerv1.GetAccountHistoryResponse, error) {
-	return nil, nil
+func (s *ledgerStub) GetAccountHistory(_ context.Context, req *ledgerv1.GetAccountHistoryRequest, _ ...grpc.CallOption) (*ledgerv1.GetAccountHistoryResponse, error) {
+	s.historyRequest = req
+	return s.historyResponse, nil
 }
 
 func (s *ledgerStub) ListReviews(_ context.Context, req *ledgerv1.ListReviewsRequest, _ ...grpc.CallOption) (*ledgerv1.ListReviewsResponse, error) {
@@ -423,6 +426,24 @@ func TestAccounts(t *testing.T) {
 	createBody := decodeBody[map[string]any](t, createRecorder)
 	if createBody["account_id"] != account.GetAccountId() || createBody["owner_name"] != account.GetOwnerName() {
 		t.Fatalf("unexpected create response: %+v", createBody)
+	}
+}
+
+func TestAccountHistoryReturnsStableJSONAndWorkspaceScope(t *testing.T) {
+	ledger := &ledgerStub{historyResponse: &ledgerv1.GetAccountHistoryResponse{Entries: []*ledgerv1.HistoryEntry{{
+		PaymentId: "payment-1", AmountCents: 1250, Currency: "BRL", Status: "approved", MerchantCategory: "electronics", ClientIp: "192.0.2.10", OccurredAtUnixMs: 1700000000000,
+	}}}}
+	handler := newTestHandler(ledger, &streamStub{})
+	ctx := context.WithValue(context.Background(), workspaceContextKey{}, "workspace-1")
+	req := request(http.MethodGet, "/v1/accounts/account-1/history", "").WithContext(ctx)
+	req.SetPathValue("account_id", "account-1")
+	response := httptest.NewRecorder()
+	handler.accountHistory(response, req)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"payment_id":"payment-1"`) || strings.Contains(response.Body.String(), `"PaymentId"`) {
+		t.Fatalf("response = %d %s", response.Code, response.Body.String())
+	}
+	if ledger.historyRequest.GetWorkspaceId() != "workspace-1" || ledger.historyRequest.GetAccountId() != "account-1" {
+		t.Fatalf("history request = %#v", ledger.historyRequest)
 	}
 }
 

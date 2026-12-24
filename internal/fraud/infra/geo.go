@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -25,7 +26,8 @@ func NewStaticGeoResolver() *StaticGeoResolver {
 }
 
 func (StaticGeoResolver) CountryCode(_ context.Context, ip string) (string, error) {
-	switch strings.TrimSpace(ip) {
+	value := strings.TrimSpace(ip)
+	switch value {
 	case "127.0.0.1", "::1", "203.0.113.1":
 		return "BR", nil
 	case "192.0.2.1", "203.0.113.10":
@@ -33,7 +35,17 @@ func (StaticGeoResolver) CountryCode(_ context.Context, ip string) (string, erro
 	case "198.51.100.1", "198.51.100.77", "198.51.100.88":
 		return "GB", nil
 	default:
-		return "", fmt.Errorf("no static country code for IP %q", ip)
+		parsed := net.ParseIP(value)
+		if parsed == nil {
+			return "", fmt.Errorf("invalid IP address %q", ip)
+		}
+		// Local/container IPs have no meaningful public geolocation. Return the
+		// ISO user-assigned unknown code so investigation can continue without
+		// treating an unavailable location as a tool failure.
+		if parsed.IsPrivate() || parsed.IsLoopback() || parsed.IsLinkLocalUnicast() || parsed.IsLinkLocalMulticast() {
+			return "ZZ", nil
+		}
+		return "", fmt.Errorf("no static country code for public IP %q", ip)
 	}
 }
 
@@ -51,9 +63,20 @@ func NewHTTPGeoResolver() *HTTPGeoResolver {
 	}
 }
 
+func isNonPublicIP(ip string) bool {
+	parsed := net.ParseIP(strings.TrimSpace(ip))
+	return parsed != nil && (parsed.IsPrivate() || parsed.IsLoopback() || parsed.IsLinkLocalUnicast() || parsed.IsLinkLocalMulticast())
+}
+
 // CountryCode resolves documentation ranges to fixed countries
 // so demos can trigger the impossible travel deterministically.
 func (r *HTTPGeoResolver) CountryCode(_ context.Context, ip string) (string, error) {
+	if isNonPublicIP(ip) {
+		return "ZZ", nil
+	}
+	if net.ParseIP(strings.TrimSpace(ip)) == nil {
+		return "", fmt.Errorf("invalid IP address %q", ip)
+	}
 	if code, ok := r.cache.Get(ip); ok {
 		return code, nil
 	}

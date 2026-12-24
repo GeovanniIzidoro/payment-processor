@@ -170,6 +170,7 @@ services:
       - --storage.tsdb.retention.time=2d
     volumes:
       - ./deploy/monitoring/prometheus/compose.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
     ports:
       - "127.0.0.1:9090:9090"
     depends_on:

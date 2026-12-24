@@ -25,10 +25,9 @@ import {
   Zap,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { isUserFacingReviewProgress, PaymentConsole } from './application/console'
-import type { ConnectionState } from './application/console'
+import { PaymentConsole } from './application/console'
 import { HttpGatewayAdapter } from './infrastructure/http/HttpGatewayAdapter'
-import type { CreateAccountRequest, LedgerAccount, Payment, Review, ReviewDecision, ReviewProgress } from './domain/models'
+import type { AccountHistoryEntry, CreateAccountRequest, LedgerAccount, Payment, Review, ReviewDecision } from './domain/models'
 import { AccountsPage, LedgerAccountModal } from './accounts/LedgerAccounts'
 import { ThemeToggle } from './theme/ThemeProvider'
 import { LanguageSelector } from './LanguageSelector'
@@ -41,6 +40,9 @@ import { AuthScreen } from './auth/AuthScreen'
 import { ConsoleSidebar } from './layout/ConsoleSidebar'
 import type { ConsoleSection } from './layout/ConsoleSidebar'
 import { ConsolePageHeading } from './layout/ConsolePageHeading'
+import { useConsoleData } from './hooks/useConsoleData'
+import type { FeedRow } from './hooks/useConsoleData'
+import { GlobalSearch } from './search/GlobalSearch'
 
 const gatewayAdapter = new HttpGatewayAdapter()
 const gateway = new PaymentConsole(gatewayAdapter)
@@ -48,14 +50,6 @@ const gateway = new PaymentConsole(gatewayAdapter)
 type Section = ConsoleSection
 type PaymentFilter = 'all' | 'approved' | 'denied' | 'manual_review'
 type ReviewFilter = 'all' | 'open' | 'closed'
-
-type FeedRow = {
-  id: string
-  kind: 'payment' | 'review'
-  payment?: Payment
-  progress?: ReviewProgress
-  occurredAt: number
-}
 
 type PaymentForm = {
   accountId: string
@@ -112,27 +106,25 @@ function AuthGate() {
 function PaymentConsoleApp() {
   const { t, i18n } = useTranslation()
   const { user } = useAuth()
+  const canOperate = user?.role === 'owner' || user?.role === 'admin' || user?.role === 'operator'
+  const canManageAccounts = user?.role === 'owner' || user?.role === 'admin'
   gatewayAdapter.setWorkspaceId(user?.workspace_id ?? '')
   const locale = intlLocale(i18n.resolvedLanguage)
   const isLocalHost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
 
   const [section, setSection] = useState<Section>('overview')
-  const [health, setHealth] = useState<'checking' | 'online' | 'offline'>('checking')
-  const [feedState, setFeedState] = useState<ConnectionState>('connecting')
-  const [payments, setPayments] = useState<Payment[]>([])
-  const [reviews, setReviews] = useState<Review[]>([])
-  const [accounts, setAccounts] = useState<LedgerAccount[]>([])
-  const [activity, setActivity] = useState<FeedRow[]>([])
-  const [paymentsLoading, setPaymentsLoading] = useState(false)
-  const [reviewsLoading, setReviewsLoading] = useState(false)
-  const [accountsLoading, setAccountsLoading] = useState(false)
-  const [offline, setOffline] = useState(false)
+  const [error, setError] = useState('')
+  const onDataError = useCallback((message: string) => setError(errorMessage(new Error(message))), [setError])
+  const data = useConsoleData(gateway, onDataError)
+  const { health, feedState, payments, reviews, setReviews, accounts, setAccounts, activity,
+    paymentsLoading, reviewsLoading, accountsLoading, offline, setOffline, refreshPayments, refreshReviews, refreshAccounts } = data
   const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null)
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null)
   const [isPaymentModalOpen, setPaymentModalOpen] = useState(false)
   const [isLedgerAccountModalOpen, setLedgerAccountModalOpen] = useState(false)
   const [isAccountModalOpen, setAccountModalOpen] = useState(false)
   const [isNotificationsOpen, setNotificationsOpen] = useState(false)
+  const [isGlobalSearchOpen, setGlobalSearchOpen] = useState(false)
   const [paymentPreset, setPaymentPreset] = useState<keyof typeof presets>('approved')
   const [greetingPeriod] = useState<'morning' | 'afternoon' | 'evening'>(() => {
     const hour = new Date().getHours()
@@ -140,101 +132,29 @@ function PaymentConsoleApp() {
   })
   const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>('all')
   const [paymentSearch, setPaymentSearch] = useState('')
+  const [paymentCategory, setPaymentCategory] = useState('all')
+  const [paymentFrom, setPaymentFrom] = useState('')
+  const [paymentTo, setPaymentTo] = useState('')
+  const [paymentMin, setPaymentMin] = useState('')
+  const [paymentMax, setPaymentMax] = useState('')
+  const [paymentPage, setPaymentPage] = useState(0)
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('all')
   const [reviewSearch, setReviewSearch] = useState('')
+  const [reviewCategory, setReviewCategory] = useState('all')
+  const [reviewFrom, setReviewFrom] = useState('')
+  const [reviewTo, setReviewTo] = useState('')
+  const [reviewMin, setReviewMin] = useState('')
+  const [reviewMax, setReviewMax] = useState('')
+  const [reviewPage, setReviewPage] = useState(0)
   const [notice, setNotice] = useState('')
-  const [error, setError] = useState('')
 
   const notificationsRef = useRef<HTMLDivElement>(null)
 
-  const refreshPayments = useCallback(async () => {
-    const result = await gateway.recentPayments()
-    setPayments(result)
-    setActivity((current) => {
-      const historicalRows = result.map((payment) => ({
-        id: `payment-${payment.payment_id}`,
-        kind: 'payment' as const,
-        payment,
-        progress: current.find((row) => row.progress?.payment_id === payment.payment_id)?.progress,
-        occurredAt: payment.created_at_unix_ms,
-      }))
-      const livePayments = current.filter(
-        (row) => row.kind === 'payment' && row.payment && !result.some((item) => item.payment_id === row.payment?.payment_id),
-      )
-      const pendingReviewRows = current.filter(
-        (row) => row.kind === 'review' && row.progress && !result.some((payment) => payment.payment_id === row.progress?.payment_id),
-      )
-      return [...livePayments, ...historicalRows, ...pendingReviewRows].sort((a, b) => b.occurredAt - a.occurredAt).slice(0, 30)
-    })
-  }, [])
-
-  const refreshReviews = useCallback(async () => {
-    setReviews(await gateway.listReviews())
-  }, [])
-
-  const refreshAccounts = useCallback(async () => {
-    setAccountsLoading(true)
-    try {
-      setAccounts(await gateway.listAccounts())
-    } finally {
-      setAccountsLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    let active = true
-    const checkHealth = () => {
-      void gateway.health().then(
-        () => active && setHealth('online'),
-        () => active && setHealth('offline'),
-      )
-    }
-
-    const initialLoad = window.setTimeout(async () => {
-      try {
-        setPaymentsLoading(true)
-        setReviewsLoading(true)
-        await Promise.all([refreshPayments(), refreshReviews(), refreshAccounts()])
-      } catch (cause: unknown) {
-        if (active) setError(errorMessage(cause))
-      } finally {
-        if (active) {
-          setPaymentsLoading(false)
-          setReviewsLoading(false)
-        }
-      }
-      checkHealth()
-    }, 0)
-
-    const healthInterval = window.setInterval(checkHealth, 30_000)
-
-    const unsubscribe = gateway.subscribeToFeed(
-      (event) => {
-        if (event.kind === 'payment') {
-          setPayments((current) => upsertPayment(current, event.payment))
-          setActivity((current) => upsertPaymentActivity(current, event.payment))
-        } else if (event.kind === 'review') {
-          if (isUserFacingReviewProgress(event.progress)) {
-              setActivity((current) => upsertReviewProgress(current, event.progress))
-          }
-        } else {
-          setError(event.message)
-          setOffline(true)
-        }
-        void refreshReviews().catch((cause: unknown) => setError(errorMessage(cause)))
-      },
-      (state) => {
-        setFeedState(state)
-        setOffline(state === 'disconnected')
-      },
-    )
-    return () => {
-      active = false
-      window.clearTimeout(initialLoad)
-      window.clearInterval(healthInterval)
-      unsubscribe()
-    }
-  }, [refreshAccounts, refreshPayments, refreshReviews])
+  const openPaymentModal = useCallback((preset: keyof typeof presets = 'approved') => {
+    if (!canOperate) return
+    setPaymentPreset(preset)
+    setPaymentModalOpen(true)
+  }, [canOperate, setPaymentModalOpen, setPaymentPreset])
 
   useEffect(() => {
     if (!isNotificationsOpen) return
@@ -263,6 +183,10 @@ function PaymentConsoleApp() {
       if (event.key === 'n' || event.key === 'N') {
         openPaymentModal()
       }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setGlobalSearchOpen(true)
+      }
       if (event.key === '/') {
         event.preventDefault()
         const searchInput = document.querySelector('.search-input') as HTMLInputElement | null
@@ -271,7 +195,7 @@ function PaymentConsoleApp() {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [])
+  }, [openPaymentModal])
 
   useEffect(() => {
     if (!notice && !error) return
@@ -307,6 +231,12 @@ function PaymentConsoleApp() {
     const query = paymentSearch.trim().toLowerCase()
     return payments.filter((payment) => {
       if (paymentFilter !== 'all' && payment.status !== paymentFilter) return false
+      if (paymentCategory !== 'all' && payment.merchant_category !== paymentCategory) return false
+      const created = new Date(payment.created_at_unix_ms).toISOString().slice(0, 10)
+      if (paymentFrom && created < paymentFrom) return false
+      if (paymentTo && created > paymentTo) return false
+      if (paymentMin && payment.amount_cents < Math.round(Number(paymentMin) * 100)) return false
+      if (paymentMax && payment.amount_cents > Math.round(Number(paymentMax) * 100)) return false
       if (!query) return true
       return (
         payment.payment_id.toLowerCase().includes(query)
@@ -315,21 +245,37 @@ function PaymentConsoleApp() {
         || payment.reasons.some((reason) => reason.toLowerCase().includes(query))
       )
     })
-  }, [payments, paymentFilter, paymentSearch])
+  }, [payments, paymentFilter, paymentSearch, paymentCategory, paymentFrom, paymentTo, paymentMin, paymentMax])
+
+  const paymentPageCount = Math.max(1, Math.ceil(filteredPayments.length / 20))
+  const currentPaymentPage = Math.min(paymentPage, paymentPageCount - 1)
+  const visiblePayments = filteredPayments.slice(currentPaymentPage * 20, (currentPaymentPage + 1) * 20)
 
   const filteredReviews = useMemo(() => {
     const query = reviewSearch.trim().toLowerCase()
     return reviews.filter((review) => {
       if (reviewFilter === 'open' && review.status === 'closed') return false
       if (reviewFilter === 'closed' && review.status !== 'closed') return false
+      if (reviewCategory !== 'all' && review.merchant_category !== reviewCategory) return false
+      const created = new Date(review.created_at_unix_ms).toISOString().slice(0, 10)
+      if (reviewFrom && created < reviewFrom) return false
+      if (reviewTo && created > reviewTo) return false
+      if (reviewMin && review.amount_cents < Math.round(Number(reviewMin) * 100)) return false
+      if (reviewMax && review.amount_cents > Math.round(Number(reviewMax) * 100)) return false
       if (!query) return true
       return (
         review.payment_id.toLowerCase().includes(query)
+        || review.account_id?.toLowerCase().includes(query)
+        || review.account_name?.toLowerCase().includes(query)
         || review.merchant_category.toLowerCase().includes(query)
         || review.recommendation.toLowerCase().includes(query)
       )
     })
-  }, [reviews, reviewFilter, reviewSearch])
+  }, [reviews, reviewFilter, reviewSearch, reviewCategory, reviewFrom, reviewTo, reviewMin, reviewMax])
+
+  const reviewPageCount = Math.max(1, Math.ceil(filteredReviews.length / 20))
+  const currentReviewPage = Math.min(reviewPage, reviewPageCount - 1)
+  const visibleReviews = filteredReviews.slice(currentReviewPage * 20, (currentReviewPage + 1) * 20)
 
   async function handleCreatePayment(input: {
     account_id: string
@@ -373,11 +319,6 @@ function PaymentConsoleApp() {
     return t(key, { name })
   }, [greetingPeriod, t, user?.first_name])
 
-  function openPaymentModal(preset: keyof typeof presets = 'approved') {
-    setPaymentPreset(preset)
-    setPaymentModalOpen(true)
-  }
-
   function openLedgerAccountFromPayment() {
     setPaymentModalOpen(false)
     setSection('accounts')
@@ -402,6 +343,7 @@ function PaymentConsoleApp() {
         <header className="topbar">
           <div className="breadcrumb"><span>{t('app.workspace')}</span><Icon name="chevron-right" /><strong>{sectionTitle}</strong></div>
           <div className="topbar-actions">
+            <button className="global-search-trigger" type="button" onClick={() => setGlobalSearchOpen(true)} aria-label={t('globalSearch.open')}><Search aria-hidden="true" /><span>{t('globalSearch.open')}</span><kbd>Ctrl K</kbd></button>
             <span className="env-badge"><span /> {t('app.localEnvironment')}</span>
             <div className="notifications-wrap" ref={notificationsRef}>
               <button
@@ -472,11 +414,11 @@ function PaymentConsoleApp() {
             eyebrow={t('app.paymentControlCenter')}
             title={section === 'overview' ? operatorGreeting : sectionTitle}
             description={section === 'overview' ? t('page.overviewDescription') : section === 'payments' ? t('page.paymentsDescription') : section === 'reviews' ? t('page.reviewsDescription') : t('page.accountsDescription')}
-            action={section === 'accounts' ? (
+            action={section === 'accounts' ? (canManageAccounts ? (
               <button className="button button-primary" type="button" onClick={() => setLedgerAccountModalOpen(true)}><Icon name="plus" /> {t('accounts.new')}</button>
-            ) : (
+            ) : undefined) : canOperate ? (
               <button className="button button-primary" type="button" onClick={() => openPaymentModal()}><Icon name="plus" /> {t('page.newPayment')}</button>
-            )}
+            ) : undefined}
           />
 
           {section !== 'accounts' && <section className="stats-grid" aria-label={t('stats.label')}>
@@ -503,7 +445,7 @@ function PaymentConsoleApp() {
                 <PanelHeading title={t('activity.title')} subtitle={t('activity.subtitle')} action={<span className={`stream-pill ${feedState}`}><i />{feedState === 'connected' ? t('activity.live') : feedState === 'connecting' ? t('activity.connecting') : t('activity.reconnecting')}</span>} />
                 <ActivityFeed rows={activity} />
               </section>
-              <section className="panel quick-panel">
+              {canOperate && <section className="panel quick-panel">
                 <PanelHeading title={t('quick.title')} subtitle={t('quick.subtitle')} />
                 <div className="quick-intro"><div className="quick-icon"><Icon name="bolt" /></div><div><strong>{t('quick.exercise')}</strong><p>{t('quick.description')}</p></div></div>
                 <div className="preset-list">
@@ -512,7 +454,7 @@ function PaymentConsoleApp() {
                   <PresetButton kind="review" title={t('presets.ambiguous')} note={t('presets.routeReview')} icon="shield" onClick={() => openPaymentModal('review')} />
                 </div>
                 <button className="text-button" onClick={() => openPaymentModal()}>{t('quick.configure')} <Icon name="arrow-right" /></button>
-              </section>
+              </section>}
             </div>
           )}
 
@@ -550,12 +492,22 @@ function PaymentConsoleApp() {
                   </div>
                 </div>
               )}
+              {section === 'reviews' && (
+                <div className="payment-advanced-filters">
+                  <label>{t('payments.category')}<select value={reviewCategory} onChange={(event) => setReviewCategory(event.target.value)}><option value="all">{t('payments.allCategories')}</option>{Array.from(new Set(reviews.map((review) => review.merchant_category))).sort().map((category) => <option key={category} value={category}>{category}</option>)}</select></label>
+                  <label>{t('payments.from')}<input type="date" value={reviewFrom} onChange={(event) => setReviewFrom(event.target.value)} /></label>
+                  <label>{t('payments.to')}<input type="date" value={reviewTo} onChange={(event) => setReviewTo(event.target.value)} /></label>
+                  <label>{t('payments.minAmount')}<input type="number" min="0" step="0.01" value={reviewMin} onChange={(event) => setReviewMin(event.target.value)} /></label>
+                  <label>{t('payments.maxAmount')}<input type="number" min="0" step="0.01" value={reviewMax} onChange={(event) => setReviewMax(event.target.value)} /></label>
+                </div>
+              )}
               <ReviewTable
-                reviews={section === 'overview' ? reviews.slice(0, 5) : filteredReviews}
+                reviews={section === 'overview' ? reviews.slice(0, 5) : visibleReviews}
                 hasAnyReviews={reviews.length > 0}
                 onSelect={(review) => setSelectedReviewId(review.payment_id)}
-                onCreate={() => openPaymentModal()}
+                onCreate={canOperate ? () => openPaymentModal() : undefined}
               />
+              {section === 'reviews' && filteredReviews.length > 20 && <nav className="table-pagination" aria-label={t('payments.pagination')}><span>{t('payments.pageOf', { current: currentReviewPage + 1, total: reviewPageCount })}</span><button type="button" className="button button-secondary" disabled={currentReviewPage === 0} onClick={() => setReviewPage((page) => Math.max(0, page - 1))}>{t('payments.previous')}</button><button type="button" className="button button-secondary" disabled={currentReviewPage + 1 >= reviewPageCount} onClick={() => setReviewPage((page) => Math.min(reviewPageCount - 1, page + 1))}>{t('payments.next')}</button></nav>}
             </section>
           )}
 
@@ -591,12 +543,20 @@ function PaymentConsoleApp() {
                   />
                 </div>
               </div>
+              <div className="payment-advanced-filters">
+                <label>{t('payments.category')}<select value={paymentCategory} onChange={(event) => setPaymentCategory(event.target.value)}><option value="all">{t('payments.allCategories')}</option>{Array.from(new Set(payments.map((payment) => payment.merchant_category))).sort().map((category) => <option key={category} value={category}>{category}</option>)}</select></label>
+                <label>{t('payments.from')}<input type="date" value={paymentFrom} onChange={(event) => setPaymentFrom(event.target.value)} /></label>
+                <label>{t('payments.to')}<input type="date" value={paymentTo} onChange={(event) => setPaymentTo(event.target.value)} /></label>
+                <label>{t('payments.minAmount')}<input type="number" min="0" step="0.01" value={paymentMin} onChange={(event) => setPaymentMin(event.target.value)} /></label>
+                <label>{t('payments.maxAmount')}<input type="number" min="0" step="0.01" value={paymentMax} onChange={(event) => setPaymentMax(event.target.value)} /></label>
+              </div>
               <PaymentTable
-                payments={filteredPayments}
+                payments={visiblePayments}
                 hasAnyPayments={payments.length > 0}
                 onSelect={setSelectedPayment}
-                onCreate={() => openPaymentModal()}
+                onCreate={canOperate ? () => openPaymentModal() : undefined}
               />
+              {filteredPayments.length > 20 && <nav className="table-pagination" aria-label={t('payments.pagination')}><span>{t('payments.pageOf', { current: currentPaymentPage + 1, total: paymentPageCount })}</span><button type="button" className="button button-secondary" disabled={currentPaymentPage === 0} onClick={() => setPaymentPage((page) => Math.max(0, page - 1))}>{t('payments.previous')}</button><button type="button" className="button button-secondary" disabled={currentPaymentPage + 1 >= paymentPageCount} onClick={() => setPaymentPage((page) => Math.min(paymentPageCount - 1, page + 1))}>{t('payments.next')}</button></nav>}
             </section>
           )}
 
@@ -624,15 +584,19 @@ function PaymentConsoleApp() {
       )}
       {selectedPayment && (
         <PaymentDetailModal
+          key={selectedPayment.payment_id}
           payment={selectedPayment}
+          review={reviews.find((item) => item.payment_id === selectedPayment.payment_id)}
           onClose={() => setSelectedPayment(null)}
         />
       )}
       {isAccountModalOpen && user && <AccountModal user={user} onClose={() => setAccountModalOpen(false)} />}
+      {isGlobalSearchOpen && <GlobalSearch payments={payments} reviews={reviews} accounts={accounts} onClose={() => setGlobalSearchOpen(false)} onPayment={(payment) => setSelectedPayment(payment)} onReview={(review) => { setSection('reviews'); setSelectedReviewId(review.payment_id) }} onAccounts={() => setSection('accounts')} />}
       {enrichedSelectedReview && (
         <ReviewDrawer
           review={enrichedSelectedReview}
           reasons={selectedReviewPayment?.reasons}
+          canDecide={canOperate}
           onClose={() => setSelectedReviewId(null)}
           onDecision={handleDecision}
         />
@@ -756,21 +720,21 @@ function PaymentTable({ payments, hasAnyPayments, onSelect, onCreate }: { paymen
 }
 
 function RiskScore({ score }: { score: number }) {
-  const { i18n } = useTranslation()
+  const { i18n, t } = useTranslation()
   const level = score >= 0.7 ? 'high' : score >= 0.4 ? 'medium' : 'low'
   const formattedScore = new Intl.NumberFormat(intlLocale(i18n.resolvedLanguage), { style: 'percent', maximumFractionDigits: 0 }).format(score)
-  return <span className={`risk-score ${level}`}><i />{formattedScore}</span>
+  return <span className={`risk-score ${level}`} title={t('tooltips.risk')} aria-label={`${t('reviews.risk')}: ${formattedScore}. ${t('tooltips.risk')}`}><i aria-hidden="true" />{formattedScore}</span>
 }
 
 function Recommendation({ value }: { value: string }) {
   const { t } = useTranslation()
   const label = value === 'approve' ? t('recommendation.approve') : value === 'deny' ? t('recommendation.deny') : value ? t('recommendation.escalate') : t('recommendation.pending')
-  return <span className={`recommendation ${value || 'pending'}`}><span />{label}</span>
+  return <span className={`recommendation ${value || 'pending'}`} title={t('tooltips.recommendation')}><span aria-hidden="true" />{label}</span>
 }
 
 function StatusBadge({ value }: { value: string }) {
   const { t } = useTranslation()
-  return <span className={`status-badge ${value.replaceAll('_', '-')}`}><i />{formatStatus(value, t)}</span>
+  return <span className={`status-badge ${value.replaceAll('_', '-')}`} title={t(`tooltips.status.${value}`, { defaultValue: t('tooltips.status.default') })}><i aria-hidden="true" />{formatStatus(value, t)}</span>
 }
 
 function PresetButton({ kind, title, note, icon, onClick }: { kind: keyof typeof presets; title: string; note: string; icon: IconName; onClick: () => void }) {
@@ -965,7 +929,7 @@ function PaymentModal({
           )}
 
           <div className="modal-footer">
-            <span><Icon name="lock" /> {t('modal.idempotency')}</span>
+            <span title={t('tooltips.idempotency')}><Icon name="lock" /> {t('modal.idempotency')}</span>
             <button className="button button-primary" type="submit" disabled={submitting}>
               {submitting ? <><span className="button-spinner" /> {t('modal.sending')}</> : <><Icon name="bolt" /> {t('modal.authorize')}</>}
             </button>
@@ -976,10 +940,22 @@ function PaymentModal({
   )
 }
 
-function PaymentDetailModal({ payment, onClose }: { payment: Payment; onClose: () => void }) {
+function PaymentDetailModal({ payment, review, onClose }: { payment: Payment; review?: Review; onClose: () => void }) {
   const { t, i18n } = useTranslation()
   const locale = intlLocale(i18n.resolvedLanguage)
   const [copied, setCopied] = useState(false)
+  const [history, setHistory] = useState<AccountHistoryEntry[]>([])
+  const [historyLoading, setHistoryLoading] = useState(true)
+  const [historyError, setHistoryError] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    void gateway.accountHistory(payment.account_id).then(
+      (entries) => { if (active) setHistory(entries) },
+      () => { if (active) setHistoryError(true) },
+    ).finally(() => { if (active) setHistoryLoading(false) })
+    return () => { active = false }
+  }, [payment.account_id])
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -1031,6 +1007,19 @@ function PaymentDetailModal({ payment, onClose }: { payment: Payment; onClose: (
           </div>
         </dl>
 
+        <section className="drawer-section payment-timeline" aria-labelledby="payment-timeline-title">
+          <div className="drawer-section-title"><div><h3 id="payment-timeline-title">{t('payments.timeline')}</h3></div></div>
+          <ol className="payment-timeline-list">
+            <li><strong>{t('activity.payment', { status: formatStatus(payment.status, t) })}</strong><span>{formatDateTime(payment.created_at_unix_ms, locale)}</span></li>
+            {review && <li><strong>{t('reviews.automatedAnalysis')}</strong><span>{review.report || t('reviews.reportPending')}</span>{review.recommendation && <small>{t('reviews.recommendation')}: {t(`recommendation.${review.recommendation}`, { defaultValue: review.recommendation })}</small>}</li>}
+            {review?.decision_history?.map((entry, index) => <li key={`${entry.created_at_unix_ms}-${index}`}><strong>{t(entry.decision === 'approved' ? 'reviews.approve' : 'reviews.deny')} · {entry.operator}</strong><span>{entry.reason}</span><small>{formatDateTime(entry.created_at_unix_ms, locale)}</small></li>)}
+          </ol>
+        </section>
+        <section className="drawer-section">
+          <div className="drawer-section-title"><div><h3>{t('payments.accountHistory')}</h3></div></div>
+          {historyLoading ? <p role="status">{t('auth.loading')}</p> : historyError ? <p className="form-error" role="alert">{t('payments.historyLoadFailed')}</p> : history.length === 0 ? <p className="muted-cell">{t('payments.noAccountHistory')}</p> : <div className="decision-history-list">{history.slice(0, 5).map((entry) => <article className="decision-history-item" key={entry.payment_id}><div><strong>{formatStatus(entry.status, t)} · {formatMoney(entry.amount_cents, entry.currency, locale)}</strong><span>{entry.merchant_category} · {formatDateTime(entry.occurred_at_unix_ms, locale)}</span></div></article>)}</div>}
+        </section>
+
         <div className="account-actions">
           <button type="button" className="button button-secondary" onClick={() => void copyPaymentId()}>
             {copied ? <Check className="icon" aria-hidden="true" /> : <Copy className="icon" aria-hidden="true" />}
@@ -1046,11 +1035,13 @@ function PaymentDetailModal({ payment, onClose }: { payment: Payment; onClose: (
 function ReviewDrawer({
   review,
   reasons,
+  canDecide,
   onClose,
   onDecision,
 }: {
   review: Review
   reasons?: string[]
+  canDecide: boolean
   onClose: () => void
   onDecision: (decision: ReviewDecision, reason: string) => Promise<void>
 }) {
@@ -1182,7 +1173,7 @@ function ReviewDrawer({
           ) : null}
         </div>
 
-        {review.status !== 'closed' && (
+        {canDecide && review.status !== 'closed' && (
           <div className="drawer-actions">
             <div>
               <span className="eyebrow">{t('reviews.humanDecision')}</span>
@@ -1224,39 +1215,6 @@ function Detail({ label, value }: { label: string; value: string }) {
   return <div className="detail-item"><span>{label}</span><strong title={value}>{value}</strong></div>
 }
 
-function upsertPayment(items: Payment[], payment: Payment) {
-  return [payment, ...items.filter((item) => item.payment_id !== payment.payment_id)].slice(0, 100)
-}
-
-function upsertPaymentActivity(items: FeedRow[], payment: Payment) {
-  const progress = items.find((row) => row.progress?.payment_id === payment.payment_id)?.progress
-  const next = [{
-    id: `payment-${payment.payment_id}`,
-    kind: 'payment' as const,
-    payment,
-    progress,
-    occurredAt: payment.created_at_unix_ms || Date.now(),
-  }, ...items.filter((row) => row.payment?.payment_id !== payment.payment_id && row.progress?.payment_id !== payment.payment_id)]
-  return next.sort((a, b) => b.occurredAt - a.occurredAt).slice(0, 30)
-}
-
-function upsertReviewProgress(items: FeedRow[], progress: ReviewProgress) {
-  const paymentIndex = items.findIndex((row) => row.payment?.payment_id === progress.payment_id)
-  if (paymentIndex >= 0) {
-    return items.map((row, index) => index === paymentIndex ? { ...row, progress } : row)
-  }
-
-  return [
-    {
-      id: `review-${progress.payment_id}`,
-      kind: 'review' as const,
-      progress,
-      occurredAt: Date.parse(progress.at) || Date.now(),
-    },
-    ...items.filter((row) => row.progress?.payment_id !== progress.payment_id),
-  ].slice(0, 30)
-}
-
 function errorMessage(cause: unknown) {
   if (!(cause instanceof Error)) return i18n.t('errors.requestFailed')
   const code = cause.message
@@ -1272,6 +1230,10 @@ function errorMessage(cause: unknown) {
       return i18n.t('errors.rateLimitExceeded')
     case 'Idempotency-Key header is required':
       return i18n.t('errors.idempotencyRequired')
+    case 'workspace_role_forbidden':
+      return i18n.t('errors.workspaceRoleForbidden')
+    case 'workspace_members_unavailable':
+      return i18n.t('errors.workspaceMembersUnavailable')
     case 'invalid json body':
       return i18n.t('errors.invalidJsonBody')
     default:

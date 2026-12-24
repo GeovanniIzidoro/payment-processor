@@ -63,6 +63,22 @@ func TestNewGaugeFuncRegistersGauge(t *testing.T) {
 	t.Fatalf("metric %q was not registered", name)
 }
 
+func TestCounterConstructorRegistersMetric(t *testing.T) {
+	name := "payment_processor_test_registered_counter"
+	counter := NewCounter(name, "Registered counter test", "kind")
+	counter.WithLabelValues("mail").Inc()
+	families, err := prometheus.DefaultGatherer.Gather()
+	if err != nil {
+		t.Fatalf("Gather() error = %v", err)
+	}
+	for _, family := range families {
+		if family.GetName() == name && family.GetMetric()[0].GetCounter().GetValue() == 1 {
+			return
+		}
+	}
+	t.Fatalf("metric %q was not registered", name)
+}
+
 func TestHandler(t *testing.T) {
 	rec := httptest.NewRecorder()
 	Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))

@@ -130,3 +130,33 @@ go run ./cmd/investigator --mcp
 
 Register it in any MCP client to call get_account_history, geo_lookup
 and search_fraud_patterns interactively.
+
+## Backup, restore and smoke checks
+
+Run these commands from the repository root in PowerShell:
+
+```powershell
+.\scripts\backup-db.ps1
+.\scripts\restore-db.ps1 -Backup .\backups\payments-YYYYMMDD-HHMMSS.dump
+.\scripts\smoke-local.ps1
+```
+
+The restore script replaces the local `payments` database and requires the
+operator to type `RESTORE` before continuing. Keep the dump outside Git and
+verify a restore against a disposable Compose project before relying on it as
+the only copy. The smoke script checks Console, Gateway, Grafana and Jaeger.
+
+## Isolated interview demo
+
+Run `.scriptsstart-demo.ps1` to start a separate Compose project at Console
+port 23001, Gateway port 28080 and Grafana port 23000. It seeds a synthetic
+owner, account and approved, denied and manual-review payments. Run
+`.scriptseset-demo.ps1` to discard and recreate only the demo project's
+database volume. The primary local project and its Postgres volume are not
+affected. Demo credentials are printed by the startup script and must remain
+local; they are intended only for this isolated demo environment.
+
+For the full local test suite, run `go test ./...`, `go vet ./...`,
+`go build ./...`, then from `web/console` run `npm run lint`, `npm test`,
+`npm run build`, and `npm run test:e2e`. CI also runs a disposable Compose
+stack and exercises two real Gateway sessions against isolated workspaces.

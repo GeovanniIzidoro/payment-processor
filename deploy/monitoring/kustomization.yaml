@@ -9,6 +9,7 @@ configMapGenerator:
     namespace: payment-processor
     files:
       - prometheus.yml=prometheus/k8s.yml
+      - alerts.yml=prometheus/alerts.yml
   - name: grafana-datasources
     namespace: payment-processor
     files:

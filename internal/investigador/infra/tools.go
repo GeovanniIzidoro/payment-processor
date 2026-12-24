@@ -96,6 +96,9 @@ func RegisterTools(g *genkit.Genkit, ledger ledgerv1.LedgerServiceClient, geo Ge
 			if err != nil {
 				return "", fmt.Errorf("geo lookup failed: %w", err)
 			}
+			if code == "ZZ" {
+				return fmt.Sprintf("ip %s is private or local; country is unavailable and must not be inferred", in.IP), nil
+			}
 			return fmt.Sprintf("ip %s resolves to country %s", in.IP, code), nil
 		})
 

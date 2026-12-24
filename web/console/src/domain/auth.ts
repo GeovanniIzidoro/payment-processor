@@ -1,6 +1,7 @@
 export type AuthUser = {
   id: string
   workspace_id: string
+  role: 'owner' | 'admin' | 'operator' | 'viewer'
   first_name: string
   last_name: string
   email: string

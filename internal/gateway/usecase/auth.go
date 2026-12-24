@@ -26,6 +26,10 @@ type AuthRepository interface {
 	CredentialsByEmail(context.Context, string) (domain.Credentials, error)
 	UserBySession(context.Context, []byte, time.Time) (domain.User, error)
 	HasWorkspaceAccess(context.Context, string, string) (bool, error)
+	WorkspaceRole(context.Context, string, string) (string, bool, error)
+	ListWorkspaceMembers(context.Context, string) ([]domain.WorkspaceMember, error)
+	SetWorkspaceMemberRole(context.Context, string, string, string, string) error
+	AddWorkspaceMemberByEmail(context.Context, string, string, string, string) error
 	CreateSession(context.Context, string, []byte, time.Time) error
 	DeleteSession(context.Context, []byte) error
 	CreateEmailVerification(context.Context, string, []byte, time.Time) error
@@ -113,9 +117,9 @@ func (s *AuthService) Register(ctx context.Context, input RegisterInput) (domain
 	}
 	if err := s.mailer.SendVerification(ctx, user.Email, token); err != nil {
 		if deleteErr := s.repository.DeleteUnverifiedUser(ctx, user.ID); deleteErr != nil {
-			return domain.User{}, errors.Join(fmt.Errorf("send email verification: %w", err), fmt.Errorf("remove unverified user: %w", deleteErr))
+			return domain.User{}, errors.Join(fmt.Errorf("send email verification: %w", errors.Join(domain.ErrMailDelivery, err)), fmt.Errorf("remove unverified user: %w", deleteErr))
 		}
-		return domain.User{}, fmt.Errorf("send email verification: %w", err)
+		return domain.User{}, fmt.Errorf("send email verification: %w", errors.Join(domain.ErrMailDelivery, err))
 	}
 	return user, nil
 }
@@ -166,6 +170,28 @@ func (s *AuthService) HasWorkspaceAccess(ctx context.Context, userID, workspaceI
 	return s.repository.HasWorkspaceAccess(ctx, userID, workspaceID)
 }
 
+func (s *AuthService) WorkspaceRole(ctx context.Context, userID, workspaceID string) (string, bool, error) {
+	return s.repository.WorkspaceRole(ctx, userID, workspaceID)
+}
+
+func (s *AuthService) ListWorkspaceMembers(ctx context.Context, workspaceID string) ([]domain.WorkspaceMember, error) {
+	return s.repository.ListWorkspaceMembers(ctx, workspaceID)
+}
+
+func (s *AuthService) SetWorkspaceMemberRole(ctx context.Context, workspaceID, actorID, targetID, role string) error {
+	if role != "admin" && role != "operator" && role != "viewer" {
+		return fmt.Errorf("invalid workspace role")
+	}
+	return s.repository.SetWorkspaceMemberRole(ctx, workspaceID, actorID, targetID, role)
+}
+
+func (s *AuthService) AddWorkspaceMemberByEmail(ctx context.Context, workspaceID, actorID, email, role string) error {
+	if role != "admin" && role != "operator" && role != "viewer" {
+		return fmt.Errorf("invalid workspace role")
+	}
+	return s.repository.AddWorkspaceMemberByEmail(ctx, workspaceID, actorID, email, role)
+}
+
 func (s *AuthService) Logout(ctx context.Context, token string) error {
 	if token == "" {
 		return nil
@@ -212,7 +238,7 @@ func (s *AuthService) ResendVerification(ctx context.Context, email string) erro
 		return fmt.Errorf("save email verification token: %w", err)
 	}
 	if err := s.mailer.SendVerification(ctx, credentials.User.Email, token); err != nil {
-		return fmt.Errorf("send email verification: %w", err)
+		return fmt.Errorf("send email verification: %w", errors.Join(domain.ErrMailDelivery, err))
 	}
 	return nil
 }
@@ -240,7 +266,7 @@ func (s *AuthService) RequestPasswordReset(ctx context.Context, email string) er
 		return fmt.Errorf("save password reset token: %w", err)
 	}
 	if err := s.mailer.SendPasswordReset(ctx, credentials.User.Email, token); err != nil {
-		return fmt.Errorf("send password reset: %w", err)
+		return fmt.Errorf("send password reset: %w", errors.Join(domain.ErrMailDelivery, err))
 	}
 	return nil
 }

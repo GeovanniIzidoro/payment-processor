@@ -36,7 +36,7 @@ Mantenha esse terminal aberto e acesse:
 O túnel protege o tráfego e o acesso depende da chave/conta SSH. Use uma regra de entrada SSH restrita ao seu IP e não compartilhe a chave privada. Um orçamento/alerta de R$ 10 não limita nem bloqueia cobranças; a política escolhida aqui é não prosseguir quando algum recurso não estiver confirmado como Always Free.
 
 O console é construído localmente a partir de `web/console` pela imagem Docker do serviço. O frontend usa caminhos `/v1/...`, roteados pelo Caddy ao gateway.
-O cookie de sessão usa `Secure` nesse modo. Cada conta tem login próprio, mas os dados de pagamentos e análises continuam compartilhados entre as contas; este fluxo é para demonstração privada, não para dados financeiros de produção.
+O cookie de sessão usa `Secure` nesse modo. Cada novo usuário recebe um workspace próprio, e pagamentos, contas e análises são isolados por workspace. Registros legados anteriores à separação ficam em um workspace sem membros e não aparecem para novas contas. Este fluxo continua sendo uma demonstração privada, não uma configuração para pagamentos reais.
 
 ## GCP
 

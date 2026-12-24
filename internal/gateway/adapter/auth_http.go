@@ -30,6 +30,10 @@ type authService interface {
 	Login(context.Context, string, string) (domain.User, string, error)
 	CurrentUser(context.Context, string) (domain.User, error)
 	HasWorkspaceAccess(context.Context, string, string) (bool, error)
+	WorkspaceRole(context.Context, string, string) (string, bool, error)
+	ListWorkspaceMembers(context.Context, string) ([]domain.WorkspaceMember, error)
+	SetWorkspaceMemberRole(context.Context, string, string, string, string) error
+	AddWorkspaceMemberByEmail(context.Context, string, string, string, string) error
 	Logout(context.Context, string) error
 	VerifyEmail(context.Context, string) error
 	ResendVerification(context.Context, string) error
@@ -56,6 +60,9 @@ func (h *AuthHandler) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/auth/email-verification/resend", h.rateLimited(h.resendVerification))
 	mux.HandleFunc("POST /v1/auth/password-reset/request", h.rateLimited(h.requestPasswordReset))
 	mux.HandleFunc("POST /v1/auth/password-reset/confirm", h.resetPassword)
+	mux.Handle("GET /v1/auth/workspace/members", h.Require(h.requireRoles(http.HandlerFunc(h.listWorkspaceMembers), "owner", "admin")))
+	mux.Handle("POST /v1/auth/workspace/members", h.Require(h.requireRoles(http.HandlerFunc(h.addWorkspaceMember), "owner", "admin")))
+	mux.Handle("PUT /v1/auth/workspace/members/{user_id}/role", h.Require(h.requireRoles(http.HandlerFunc(h.setWorkspaceMemberRole), "owner", "admin")))
 	return mux
 }
 
@@ -89,7 +96,7 @@ func (h *AuthHandler) Require(next http.Handler) http.Handler {
 			writeJSONError(w, http.StatusForbidden, "workspace_access_denied")
 			return
 		}
-		allowed, err := h.service.HasWorkspaceAccess(r.Context(), user.ID, workspaceID)
+		role, allowed, err := h.service.WorkspaceRole(r.Context(), user.ID, workspaceID)
 		if err != nil {
 			h.logger.Error("check workspace access", slog.String("error", err.Error()))
 			writeJSONError(w, http.StatusInternalServerError, "workspace_access_unavailable")
@@ -99,10 +106,129 @@ func (h *AuthHandler) Require(next http.Handler) http.Handler {
 			writeJSONError(w, http.StatusForbidden, "workspace_access_denied")
 			return
 		}
+		if !requestRoleAllowed(r, role) {
+			writeJSONError(w, http.StatusForbidden, "workspace_role_forbidden")
+			return
+		}
 		ctx := context.WithValue(r.Context(), authUserContextKey{}, user)
 		ctx = context.WithValue(ctx, workspaceContextKey{}, workspaceID)
+		ctx = context.WithValue(ctx, workspaceRoleContextKey{}, role)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+func (h *AuthHandler) requireRoles(next http.Handler, roles ...string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		role, _ := r.Context().Value(workspaceRoleContextKey{}).(string)
+		for _, allowed := range roles {
+			if role == allowed {
+				next.ServeHTTP(w, r)
+				return
+			}
+		}
+		writeJSONError(w, http.StatusForbidden, "workspace_role_forbidden")
+	})
+}
+
+func requestRoleAllowed(r *http.Request, role string) bool {
+	if strings.HasPrefix(r.URL.Path, "/v1/auth/workspace/members") {
+		return role == "owner" || role == "admin"
+	}
+	switch {
+	case r.Method == http.MethodPost && r.URL.Path == "/v1/accounts":
+		return role == "owner" || role == "admin"
+	case r.Method == http.MethodPost && r.URL.Path == "/v1/payments":
+		return role == "owner" || role == "admin" || role == "operator"
+	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/v1/reviews/") && strings.HasSuffix(r.URL.Path, "/decision"):
+		return role == "owner" || role == "admin" || role == "operator"
+	default:
+		return role == "owner" || role == "admin" || role == "operator" || role == "viewer"
+	}
+}
+
+func (h *AuthHandler) listWorkspaceMembers(w http.ResponseWriter, r *http.Request) {
+	members, err := h.service.ListWorkspaceMembers(r.Context(), authenticatedWorkspace(r.Context()))
+	if err != nil {
+		h.logger.Error("list workspace members", slog.String("error", err.Error()))
+		writeJSONError(w, http.StatusInternalServerError, "workspace_members_unavailable")
+		return
+	}
+	type memberResponse struct {
+		ID        string    `json:"id"`
+		FirstName string    `json:"first_name"`
+		LastName  string    `json:"last_name"`
+		Email     string    `json:"email"`
+		Role      string    `json:"role"`
+		CreatedAt time.Time `json:"created_at"`
+	}
+	out := make([]memberResponse, 0, len(members))
+	for _, member := range members {
+		out = append(out, memberResponse{ID: member.UserID, FirstName: member.FirstName, LastName: member.LastName, Email: member.Email, Role: member.Role, CreatedAt: member.CreatedAt})
+	}
+	writeAuthJSON(w, http.StatusOK, map[string]any{"members": out})
+}
+
+func (h *AuthHandler) setWorkspaceMemberRole(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Role string `json:"role"`
+	}
+	if err := decodeAuthJSON(w, r, &request); err != nil || (request.Role != "admin" && request.Role != "operator" && request.Role != "viewer") {
+		writeJSONError(w, http.StatusBadRequest, "invalid_workspace_role")
+		return
+	}
+	actor, ok := authenticatedUser(r.Context())
+	if !ok {
+		writeJSONError(w, http.StatusUnauthorized, "authentication_required")
+		return
+	}
+	actorRole, _ := r.Context().Value(workspaceRoleContextKey{}).(string)
+	if actorRole != "owner" && request.Role == "admin" {
+		writeJSONError(w, http.StatusForbidden, "workspace_role_forbidden")
+		return
+	}
+	err := h.service.SetWorkspaceMemberRole(r.Context(), authenticatedWorkspace(r.Context()), actor.ID, r.PathValue("user_id"), request.Role)
+	switch {
+	case errors.Is(err, domain.ErrUserNotFound):
+		writeJSONError(w, http.StatusNotFound, "workspace_member_not_found")
+	case errors.Is(err, domain.ErrWorkspaceOwnerRole):
+		writeJSONError(w, http.StatusForbidden, "workspace_owner_role_protected")
+	case err != nil:
+		h.logger.Error("set workspace member role", slog.String("error", err.Error()))
+		writeJSONError(w, http.StatusInternalServerError, "workspace_role_update_failed")
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (h *AuthHandler) addWorkspaceMember(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Email string `json:"email"`
+		Role  string `json:"role"`
+	}
+	if err := decodeAuthJSON(w, r, &request); err != nil || strings.TrimSpace(request.Email) == "" || (request.Role != "admin" && request.Role != "operator" && request.Role != "viewer") {
+		writeJSONError(w, http.StatusBadRequest, "invalid_workspace_member")
+		return
+	}
+	actor, ok := authenticatedUser(r.Context())
+	if !ok {
+		writeJSONError(w, http.StatusUnauthorized, "authentication_required")
+		return
+	}
+	actorRole, _ := r.Context().Value(workspaceRoleContextKey{}).(string)
+	if actorRole != "owner" && request.Role == "admin" {
+		writeJSONError(w, http.StatusForbidden, "workspace_role_forbidden")
+		return
+	}
+	err := h.service.AddWorkspaceMemberByEmail(r.Context(), authenticatedWorkspace(r.Context()), actor.ID, strings.TrimSpace(request.Email), request.Role)
+	switch {
+	case errors.Is(err, domain.ErrUserNotFound):
+		writeJSONError(w, http.StatusNotFound, "workspace_member_not_found")
+	case err != nil:
+		h.logger.Error("add workspace member", slog.String("error", err.Error()))
+		writeJSONError(w, http.StatusInternalServerError, "workspace_member_add_failed")
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 func (h *AuthHandler) register(w http.ResponseWriter, r *http.Request) {
@@ -133,6 +259,9 @@ func (h *AuthHandler) register(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, domain.ErrWeakPassword):
 			writeJSONError(w, http.StatusBadRequest, "weak_password")
 		default:
+			if errors.Is(err, domain.ErrMailDelivery) {
+				authMailFailures.WithLabelValues("verification").Inc()
+			}
 			h.logger.Error("register account", slog.String("error", err.Error()))
 			writeJSONError(w, http.StatusInternalServerError, "account_registration_failed")
 		}
@@ -235,6 +364,9 @@ func (h *AuthHandler) resendVerification(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if err := h.service.ResendVerification(r.Context(), request.Email); err != nil {
+		if errors.Is(err, domain.ErrMailDelivery) {
+			authMailFailures.WithLabelValues("verification").Inc()
+		}
 		h.logger.Error("resend email verification", slog.String("error", err.Error()))
 	}
 	writeAuthJSON(w, http.StatusAccepted, map[string]string{
@@ -251,6 +383,9 @@ func (h *AuthHandler) requestPasswordReset(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if err := h.service.RequestPasswordReset(r.Context(), request.Email); err != nil {
+		if errors.Is(err, domain.ErrMailDelivery) {
+			authMailFailures.WithLabelValues("password_reset").Inc()
+		}
 		h.logger.Error("request password reset", slog.String("error", err.Error()))
 	}
 	writeAuthJSON(w, http.StatusAccepted, map[string]string{
@@ -321,6 +456,7 @@ func (h *AuthHandler) clearSessionCookie(w http.ResponseWriter) {
 type userResponse struct {
 	ID            string    `json:"id"`
 	WorkspaceID   string    `json:"workspace_id"`
+	Role          string    `json:"role"`
 	FirstName     string    `json:"first_name"`
 	LastName      string    `json:"last_name"`
 	Email         string    `json:"email"`
@@ -332,6 +468,7 @@ func toUserResponse(user domain.User) userResponse {
 	return userResponse{
 		ID:            user.ID,
 		WorkspaceID:   user.WorkspaceID,
+		Role:          user.Role,
 		FirstName:     user.FirstName,
 		LastName:      user.LastName,
 		Email:         user.Email,
@@ -342,6 +479,7 @@ func toUserResponse(user domain.User) userResponse {
 
 type authUserContextKey struct{}
 type workspaceContextKey struct{}
+type workspaceRoleContextKey struct{}
 
 func authenticatedUser(ctx context.Context) (domain.User, bool) {
 	user, ok := ctx.Value(authUserContextKey{}).(domain.User)

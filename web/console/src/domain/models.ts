@@ -25,6 +25,16 @@ export interface LedgerAccount {
   created_at_unix_ms: number
 }
 
+export interface AccountHistoryEntry {
+  payment_id: string
+  amount_cents: number
+  currency: string
+  status: string
+  merchant_category: string
+  client_ip: string
+  occurred_at_unix_ms: number
+}
+
 export interface CreateAccountRequest {
   owner_name: string
   currency: string

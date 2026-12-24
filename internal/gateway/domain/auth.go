@@ -16,16 +16,28 @@ var (
 	ErrInvalidEmailToken  = errors.New("invalid or expired email verification token")
 	ErrInvalidResetToken  = errors.New("invalid or expired password reset token")
 	ErrUserNotFound       = errors.New("user not found")
+	ErrWorkspaceOwnerRole = errors.New("workspace owner role cannot be changed here")
+	ErrMailDelivery       = errors.New("authentication email delivery failed")
 )
 
 type User struct {
 	ID            string
 	WorkspaceID   string
+	Role          string
 	FirstName     string
 	LastName      string
 	Email         string
 	EmailVerified bool
 	CreatedAt     time.Time
+}
+
+type WorkspaceMember struct {
+	UserID    string
+	FirstName string
+	LastName  string
+	Email     string
+	Role      string
+	CreatedAt time.Time
 }
 
 type Credentials struct {

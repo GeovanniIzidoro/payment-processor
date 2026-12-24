@@ -38,6 +38,17 @@
     "gatewayConnection": "Conectado à API local do Gateway",
     "dismissNotification": "Dispensar notificação"
   },
+  "globalSearch": {
+    "title": "Busca global",
+    "open": "Buscar",
+    "placeholder": "Buscar pagamentos, casos e contas…",
+    "results": "Resultados da busca",
+    "hint": "Digite ID, conta, categoria ou status para buscar.",
+    "empty": "Nenhum resultado encontrado.",
+    "review": "Caso de análise",
+    "shortcut": "Atalho: Ctrl + K",
+    "kinds": { "payment": "Pagamento", "review": "Caso", "account": "Conta" }
+  },
   "navigation": {
     "label": "Navegação principal",
     "overview": "Visão geral",
@@ -145,6 +156,16 @@
     "unverified": "Pendente",
     "memberSince": "Conta criada",
     "accountId": "Identificador",
+    "role": "Acesso no workspace",
+    "roles": { "owner": "Proprietário", "admin": "Administrador", "operator": "Operador", "viewer": "Leitor" },
+    "manageAccess": "Gerenciar acessos",
+    "accessTitle": "Acessos do workspace",
+    "accessDescription": "Adicione uma conta cadastrada ou altere o nível de acesso dos membros.",
+    "memberEmail": "E-mail do usuário",
+    "addMember": "Adicionar membro",
+    "accessSaved": "Acesso atualizado.",
+    "memberNotFound": "Nenhuma conta cadastrada foi encontrada com esse e-mail.",
+    "changeRole": "Alterar acesso de {{name}}",
     "close": "Fechar",
     "signOut": "Sair da conta",
     "confirmSignOut": "Tem certeza de que deseja encerrar sua sessão?",
@@ -303,7 +324,29 @@
     "details": "DETALHES DO PAGAMENTO",
     "copyId": "Copiar ID",
     "copied": "Copiado",
+    "timeline": "Linha do tempo",
+    "accountHistory": "Histórico recente da conta",
+    "noAccountHistory": "Ainda não há outros pagamentos para esta conta.",
+    "historyLoadFailed": "Não foi possível carregar o histórico desta conta.",
+    "category": "Categoria",
+    "allCategories": "Todas as categorias",
+    "from": "De",
+    "to": "Até",
+    "minAmount": "Valor mínimo",
+    "maxAmount": "Valor máximo",
+    "pagination": "Paginação de pagamentos",
+    "pageOf": "Página {{current}} de {{total}}",
+    "previous": "Anterior",
+    "next": "Próxima",
     "noReasons": "Nenhum motivo registrado"
+  },
+  "tooltips": {
+    "risk": "Pontuação entre 0% e 100% calculada pelo motor antifraude; valores maiores indicam mais sinais de risco.",
+    "recommendation": "Sugestão automatizada do motor de risco. A decisão humana pode ser diferente.",
+    "idempotency": "Uma chave única evita criar outro pagamento quando a mesma solicitação é reenviada.",
+    "status": {
+      "default": "Estado atual do processamento do pagamento ou da análise."
+    }
   },
   "recommendation": {
     "approve": "Aprovar",
@@ -360,6 +403,8 @@
     "authorizationTimedOut": "Tempo limite excedido ao autorizar o pagamento (504). Tente novamente.",
     "rateLimitExceeded": "Muitas requisições em sequência (429). Aguarde alguns segundos.",
     "idempotencyRequired": "Cabeçalho Idempotency-Key obrigatório.",
-    "invalidJsonBody": "Dados da requisição inválidos."
+    "invalidJsonBody": "Dados da requisição inválidos.",
+    "workspaceRoleForbidden": "Seu perfil no workspace não permite esta ação.",
+    "workspaceMembersUnavailable": "Não foi possível carregar os acessos do workspace."
   }
 }

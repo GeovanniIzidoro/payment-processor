@@ -127,6 +127,7 @@ func (s Server) ListReviews(ctx context.Context, req *ledgerv1.ListReviewsReques
 			AmountCents:      r.AmountCents,
 			Currency:         r.Currency,
 			MerchantCategory: r.MerchantCategory,
+			RiskScore:        r.RiskScore,
 			CreatedAtUnixMs:  r.CreatedAt.UnixMilli(),
 			UpdatedAtUnixMs:  r.UpdatedAt.UnixMilli(),
 		})

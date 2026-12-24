@@ -45,7 +45,7 @@ func Serve(ctx context.Context, addr string, logger *slog.Logger) {
 
 // NewHistogram is a prometheus histogram
 func NewHistogram(name string, help string, labels ...string) *prometheus.HistogramVec {
-	return prometheus.NewHistogramVec(prometheus.HistogramOpts{
+	return promauto.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    name,
 		Help:    help,
 		Buckets: LatencyBuckets,
@@ -54,7 +54,7 @@ func NewHistogram(name string, help string, labels ...string) *prometheus.Histog
 
 // NewCounter is a prometheus counter
 func NewCounter(name string, help string, labels ...string) *prometheus.CounterVec {
-	return prometheus.NewCounterVec(prometheus.CounterOpts{
+	return promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: name,
 		Help: help,
 	}, labels)
@@ -62,7 +62,7 @@ func NewCounter(name string, help string, labels ...string) *prometheus.CounterV
 
 // NewGauge is a prometheus gauge
 func NewGauge(name string, help string, labels ...string) *prometheus.GaugeVec {
-	return prometheus.NewGaugeVec(prometheus.GaugeOpts{
+	return promauto.NewGaugeVec(prometheus.GaugeOpts{
 		Name: name,
 		Help: help,
 	}, labels)

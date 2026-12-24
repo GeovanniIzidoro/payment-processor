@@ -42,3 +42,41 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: console-playwright-report
+          path: web/console/playwright-report/
+          retention-days: 14
+
+  fullstack-e2e:
+    name: Full stack workspace isolation E2E
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/console/package-lock.json
+      - name: Start disposable Compose stack
+        run: docker compose -p payment-processor-e2e --profile local up --build -d
+      - name: Wait for Gateway and Console
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://localhost:8080/healthz >/dev/null && curl --fail --silent http://localhost:3001/ >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker compose -p payment-processor-e2e logs --tail=100
+          exit 1
+      - name: Run browser end-to-end tests against the real API
+        working-directory: web/console
+        env:
+          E2E_LIVE_API: '1'
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - name: Remove disposable Compose stack
+        if: always()
+        run: docker compose -p payment-processor-e2e down -v

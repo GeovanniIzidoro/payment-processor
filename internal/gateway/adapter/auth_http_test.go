@@ -38,6 +38,26 @@ func (f *authServiceFake) HasWorkspaceAccess(_ context.Context, userID, workspac
 	return userID == f.user.ID && workspaceID == f.user.WorkspaceID, nil
 }
 
+func (f *authServiceFake) WorkspaceRole(_ context.Context, userID, workspaceID string) (string, bool, error) {
+	if userID != f.user.ID || workspaceID != f.user.WorkspaceID {
+		return "", false, nil
+	}
+	role := f.user.Role
+	if role == "" {
+		role = "owner"
+	}
+	return role, true, nil
+}
+func (f *authServiceFake) ListWorkspaceMembers(context.Context, string) ([]domain.WorkspaceMember, error) {
+	return nil, nil
+}
+func (f *authServiceFake) SetWorkspaceMemberRole(context.Context, string, string, string, string) error {
+	return nil
+}
+func (f *authServiceFake) AddWorkspaceMemberByEmail(context.Context, string, string, string, string) error {
+	return nil
+}
+
 func (*authServiceFake) Logout(context.Context, string) error               { return nil }
 func (*authServiceFake) VerifyEmail(context.Context, string) error          { return nil }
 func (*authServiceFake) ResendVerification(context.Context, string) error   { return nil }
@@ -157,6 +177,50 @@ func TestAuthRequireRejectsWorkspaceOutsideMembership(t *testing.T) {
 	handler.Require(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { nextCalled = true })).ServeHTTP(response, request)
 	if response.Code != http.StatusForbidden || nextCalled {
 		t.Fatalf("cross-workspace request status=%d nextCalled=%t; want 403 and no handler", response.Code, nextCalled)
+	}
+}
+
+func TestAuthRequireAppliesWorkspaceRolesToOperations(t *testing.T) {
+	tests := []struct {
+		name   string
+		role   string
+		method string
+		path   string
+		want   int
+	}{
+		{name: "viewer can read payments", role: "viewer", method: http.MethodGet, path: "/v1/payments/recent", want: http.StatusNoContent},
+		{name: "viewer cannot create payments", role: "viewer", method: http.MethodPost, path: "/v1/payments", want: http.StatusForbidden},
+		{name: "operator can create payments", role: "operator", method: http.MethodPost, path: "/v1/payments", want: http.StatusNoContent},
+		{name: "operator cannot create accounts", role: "operator", method: http.MethodPost, path: "/v1/accounts", want: http.StatusForbidden},
+		{name: "admin can create accounts", role: "admin", method: http.MethodPost, path: "/v1/accounts", want: http.StatusNoContent},
+		{name: "viewer cannot decide reviews", role: "viewer", method: http.MethodPost, path: "/v1/reviews/payment-1/decision", want: http.StatusForbidden},
+		{name: "operator can decide reviews", role: "operator", method: http.MethodPost, path: "/v1/reviews/payment-1/decision", want: http.StatusNoContent},
+		{name: "operator cannot manage workspace roles", role: "operator", method: http.MethodGet, path: "/v1/auth/workspace/members", want: http.StatusForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			user := domain.User{ID: "user-1", WorkspaceID: "workspace-1", Role: tt.role}
+			handler := NewAuthHandler(&authServiceFake{user: user}, slog.New(slog.NewTextHandler(new(strings.Builder), nil)), false)
+			request := httptest.NewRequest(tt.method, tt.path, nil)
+			request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: "valid"})
+			response := httptest.NewRecorder()
+			handler.Require(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })).ServeHTTP(response, request)
+			if response.Code != tt.want {
+				t.Fatalf("status = %d, want %d", response.Code, tt.want)
+			}
+		})
+	}
+}
+
+func TestAuthRoutesExposeWorkspaceMembersToAdministrators(t *testing.T) {
+	user := domain.User{ID: "owner-1", WorkspaceID: "workspace-1", Role: "owner"}
+	handler := NewAuthHandler(&authServiceFake{user: user}, slog.New(slog.NewTextHandler(new(strings.Builder), nil)), false)
+	request := httptest.NewRequest(http.MethodGet, "/v1/auth/workspace/members", nil)
+	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: "valid"})
+	response := httptest.NewRecorder()
+	handler.Routes().ServeHTTP(response, request)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"members":[]`) {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
 }
 

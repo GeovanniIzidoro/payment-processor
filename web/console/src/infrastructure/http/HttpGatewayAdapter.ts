@@ -1,6 +1,6 @@
 import type { ConnectionState, GatewayEvent, PaymentGatewayPort } from '../../application/console'
 import { decodeGatewayEvent } from '../../application/console'
-import type { CreateAccountRequest, LedgerAccount, Payment, PaymentRequest, PaymentResult, Review, ReviewDecision } from '../../domain/models'
+import type { AccountHistoryEntry, CreateAccountRequest, LedgerAccount, Payment, PaymentRequest, PaymentResult, Review, ReviewDecision } from '../../domain/models'
 
 type Fetcher = typeof fetch
 
@@ -24,6 +24,11 @@ export class HttpGatewayAdapter implements PaymentGatewayPort {
   async listAccounts() {
     const result = await this.request<{ accounts?: LedgerAccount[] | null }>('/v1/accounts?limit=100')
     return Array.isArray(result.accounts) ? result.accounts : []
+  }
+
+  async accountHistory(accountId: string) {
+    const result = await this.request<{ entries?: AccountHistoryEntry[] | null }>(`/v1/accounts/${encodeURIComponent(accountId)}/history?limit=10`)
+    return Array.isArray(result.entries) ? result.entries : []
   }
 
   createAccount(request: CreateAccountRequest) {

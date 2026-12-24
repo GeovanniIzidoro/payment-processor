@@ -186,7 +186,20 @@ func (h *Handler) accountHistory(w http.ResponseWriter, r *http.Request) {
 		h.writeGRPCError(w, err)
 		return
 	}
-	h.writeJSON(w, http.StatusOK, map[string]any{"entries": resp.GetEntries()})
+	type historyEntry struct {
+		PaymentID        string `json:"payment_id"`
+		AmountCents      int64  `json:"amount_cents"`
+		Currency         string `json:"currency"`
+		Status           string `json:"status"`
+		MerchantCategory string `json:"merchant_category"`
+		ClientIP         string `json:"client_ip"`
+		OccurredAtUnixMs int64  `json:"occurred_at_unix_ms"`
+	}
+	entries := make([]historyEntry, 0, len(resp.GetEntries()))
+	for _, entry := range resp.GetEntries() {
+		entries = append(entries, historyEntry{PaymentID: entry.GetPaymentId(), AmountCents: entry.GetAmountCents(), Currency: entry.GetCurrency(), Status: entry.GetStatus(), MerchantCategory: entry.GetMerchantCategory(), ClientIP: entry.GetClientIp(), OccurredAtUnixMs: entry.GetOccurredAtUnixMs()})
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"entries": entries})
 }
 
 func (h *Handler) createPayment(w http.ResponseWriter, r *http.Request) {

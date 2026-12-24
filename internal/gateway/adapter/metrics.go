@@ -18,6 +18,11 @@ var (
 	sseClients = metrics.NewGauge(
 		"gateway_sse_clients",
 		"Currently connected SSE subscribers.")
+
+	authMailFailures = metrics.NewCounter(
+		"gateway_auth_mail_delivery_failures_total",
+		"Failed account verification and password reset email deliveries.",
+		"operation")
 )
 
 type statusRecorder struct {

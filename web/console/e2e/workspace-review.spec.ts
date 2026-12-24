@@ -15,6 +15,7 @@ test('keeps review decisions scoped and shows the completed decision', async ({ 
     body: JSON.stringify({ user: {
       id: 'user-1',
       workspace_id: workspaceId,
+      role: 'operator',
       first_name: 'Geovanni',
       last_name: 'Operator',
       email: 'geovanni@example.test',
@@ -88,6 +89,12 @@ test('keeps review decisions scoped and shows the completed decision', async ({ 
   })
 
   await page.goto('/')
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Buscar pagamentos, casos e contas…' }).fill(paymentId)
+  await expect(page.getByRole('listbox', { name: 'Resultados da busca' }).getByRole('option')).toHaveCount(2)
+  await page.getByRole('listbox', { name: 'Resultados da busca' }).getByRole('option').first().click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'Fila de análise' })).toBeVisible()
   await page.getByRole('button', { name: 'Fila de análise' }).click()
   await page.getByRole('row', { name: /12345678/ }).click()

@@ -35,6 +35,8 @@ func TestStaticGeoResolverCountryCode(t *testing.T) {
 		{ip: "198.51.100.1", want: "GB"},
 		{ip: "198.51.100.77", want: "GB"},
 		{ip: "198.51.100.88", want: "GB"},
+		{ip: "172.18.0.1", want: "ZZ"},
+		{ip: "192.168.1.20", want: "ZZ"},
 		{ip: "8.8.8.8", wantErr: true},
 		{ip: "", wantErr: true},
 	}
@@ -79,6 +81,17 @@ func TestHTTPGeoResolverCountryCode(t *testing.T) {
 			cache:  cache,
 		}
 	}
+
+	t.Run("does not send private IPs to external geo API", func(t *testing.T) {
+		r := newResolver(func(req *http.Request) (*http.Response, error) {
+			t.Fatalf("unexpected external request for private IP: %s", req.URL)
+			return nil, errors.New("unexpected request")
+		})
+		got, err := r.CountryCode(context.Background(), "172.18.0.1")
+		if err != nil || got != "ZZ" {
+			t.Fatalf("CountryCode(private IP) = %q, %v, want ZZ, nil", got, err)
+		}
+	})
 
 	t.Run("fetches and caches country code", func(t *testing.T) {
 		calls := 0

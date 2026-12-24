@@ -35,6 +35,17 @@ describe('HttpGatewayAdapter', () => {
     expect(new Headers(init?.headers).get('X-Workspace-ID')).toBe('workspace-123')
   })
 
+  it('loads an account history through the workspace-scoped API', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ entries: [{ payment_id: 'payment-1', status: 'approved' }] }), { status: 200 }))
+    const adapter = new HttpGatewayAdapter(fetcher)
+    adapter.setWorkspaceId('workspace-123')
+
+    await expect(adapter.accountHistory('account-1')).resolves.toMatchObject([{ payment_id: 'payment-1', status: 'approved' }])
+    expect(fetcher).toHaveBeenCalledWith('/v1/accounts/account-1/history?limit=10', { credentials: 'same-origin', headers: expect.any(Headers) })
+    const [, init] = fetcher.mock.calls[0]
+    expect(new Headers(init?.headers).get('X-Workspace-ID')).toBe('workspace-123')
+  })
+
   it('sends the operator justification with a review decision', async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ payment_id: 'payment-1', status: 'approved' }), { status: 200 }))
     const adapter = new HttpGatewayAdapter(fetcher)

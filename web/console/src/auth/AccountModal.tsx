@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { AuthUser } from '../domain/auth'
 import { useAuth } from './context'
+import { WorkspaceMembersModal } from './WorkspaceMembersModal'
 
 export function AccountModal({ user, onClose }: { user: AuthUser; onClose: () => void }) {
   const { t, i18n } = useTranslation()
@@ -10,6 +11,7 @@ export function AccountModal({ user, onClose }: { user: AuthUser; onClose: () =>
   const [confirmLogout, setConfirmLogout] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [manageMembers, setManageMembers] = useState(false)
   const dialogRef = useRef<HTMLElement>(null)
   const locale = i18n.resolvedLanguage === 'en' ? 'en-US' : 'pt-BR'
   const createdAt = new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(new Date(user.created_at))
@@ -77,7 +79,9 @@ export function AccountModal({ user, onClose }: { user: AuthUser; onClose: () =>
           <div><dt>{t('account.emailStatus')}</dt><dd className={user.email_verified ? 'account-verified' : 'account-unverified'}>{t(user.email_verified ? 'account.verified' : 'account.unverified')}</dd></div>
           <div><dt>{t('account.memberSince')}</dt><dd>{createdAt}</dd></div>
           <div><dt>{t('account.accountId')}</dt><dd>{user.id}</dd></div>
+          <div><dt>{t('account.role')}</dt><dd>{t(`account.roles.${user.role}`)}</dd></div>
         </dl>
+        {(user.role === 'owner' || user.role === 'admin') && <div className="account-actions"><button className="button button-secondary" type="button" onClick={() => setManageMembers(true)}>{t('account.manageAccess')}</button></div>}
         {error && <p className="form-error" role="alert">{error}</p>}
         {!confirmLogout ? (
           <div className="account-actions">
@@ -96,6 +100,7 @@ export function AccountModal({ user, onClose }: { user: AuthUser; onClose: () =>
           </div>
         )}
       </section>
+      {manageMembers && (user.role === 'owner' || user.role === 'admin') && <WorkspaceMembersModal actorRole={user.role} onClose={() => setManageMembers(false)} />}
     </div>
   )
 }

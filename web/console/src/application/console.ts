@@ -1,4 +1,4 @@
-import type { CreateAccountRequest, LedgerAccount, Payment, PaymentRequest, PaymentResult, Review, ReviewDecision, ReviewProgress } from '../domain/models'
+import type { AccountHistoryEntry, CreateAccountRequest, LedgerAccount, Payment, PaymentRequest, PaymentResult, Review, ReviewDecision, ReviewProgress } from '../domain/models'
 
 export type ConnectionState = 'connecting' | 'connected' | 'disconnected'
 
@@ -10,6 +10,7 @@ export type GatewayEvent =
 export interface PaymentGatewayPort {
   health(): Promise<void>
   listAccounts(): Promise<LedgerAccount[]>
+  accountHistory(accountId: string): Promise<AccountHistoryEntry[]>
   createAccount(request: CreateAccountRequest): Promise<LedgerAccount>
   recentPayments(): Promise<Payment[]>
   listReviews(): Promise<Review[]>
@@ -32,6 +33,10 @@ export class PaymentConsole {
 
   listAccounts() {
     return this.gateway.listAccounts()
+  }
+
+  accountHistory(accountId: string) {
+    return this.gateway.accountHistory(accountId)
   }
 
   createAccount(request: CreateAccountRequest) {

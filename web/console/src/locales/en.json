@@ -38,6 +38,17 @@
     "gatewayConnection": "Connected to local Gateway API",
     "dismissNotification": "Dismiss notification"
   },
+  "globalSearch": {
+    "title": "Global search",
+    "open": "Search",
+    "placeholder": "Search payments, cases, and accounts…",
+    "results": "Search results",
+    "hint": "Enter an ID, account, category, or status to search.",
+    "empty": "No results found.",
+    "review": "Review case",
+    "shortcut": "Shortcut: Ctrl + K",
+    "kinds": { "payment": "Payment", "review": "Case", "account": "Account" }
+  },
   "navigation": {
     "label": "Main navigation",
     "overview": "Overview",
@@ -145,6 +156,16 @@
     "unverified": "Pending",
     "memberSince": "Created",
     "accountId": "Account ID",
+    "role": "Workspace access",
+    "roles": { "owner": "Owner", "admin": "Admin", "operator": "Operator", "viewer": "Viewer" },
+    "manageAccess": "Manage access",
+    "accessTitle": "Workspace access",
+    "accessDescription": "Add a registered account or change a member's access level.",
+    "memberEmail": "User email",
+    "addMember": "Add member",
+    "accessSaved": "Access updated.",
+    "memberNotFound": "No registered account was found for that email.",
+    "changeRole": "Change access for {{name}}",
     "close": "Close",
     "signOut": "Sign out",
     "confirmSignOut": "Are you sure you want to end your session?",
@@ -303,7 +324,29 @@
     "details": "PAYMENT DETAILS",
     "copyId": "Copy ID",
     "copied": "Copied",
+    "timeline": "Timeline",
+    "accountHistory": "Recent account history",
+    "noAccountHistory": "There are no other payments for this account yet.",
+    "historyLoadFailed": "Account history could not be loaded.",
+    "category": "Category",
+    "allCategories": "All categories",
+    "from": "From",
+    "to": "To",
+    "minAmount": "Minimum amount",
+    "maxAmount": "Maximum amount",
+    "pagination": "Payment pagination",
+    "pageOf": "Page {{current}} of {{total}}",
+    "previous": "Previous",
+    "next": "Next",
     "noReasons": "No reasons recorded"
+  },
+  "tooltips": {
+    "risk": "Score from 0% to 100% calculated by the fraud engine; higher values indicate more risk signals.",
+    "recommendation": "Automated suggestion from the risk engine. A human decision can differ.",
+    "idempotency": "A unique key prevents duplicate payments when the same request is retried.",
+    "status": {
+      "default": "Current processing or investigation state for this payment."
+    }
   },
   "recommendation": {
     "approve": "Approve",
@@ -360,6 +403,8 @@
     "authorizationTimedOut": "Payment authorization timed out (504). Please try again.",
     "rateLimitExceeded": "Too many requests in a row (429). Wait a few seconds.",
     "idempotencyRequired": "Idempotency-Key header is required.",
-    "invalidJsonBody": "Invalid request payload."
+    "invalidJsonBody": "Invalid request payload.",
+    "workspaceRoleForbidden": "Your workspace role does not allow this action.",
+    "workspaceMembersUnavailable": "Workspace access settings could not be loaded."
   }
 }
