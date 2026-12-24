@@ -1,33 +1,45 @@
 ﻿$ErrorActionPreference = 'Stop'
-$project = 'payment-processor-e2e-local'
+$project = 'payment-processor-e2e-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
 $override = Join-Path ([IO.Path]::GetTempPath()) ("payment-processor-e2e-" + [guid]::NewGuid().ToString('N') + '.yml')
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ("payment-processor-playwright-" + [guid]::NewGuid().ToString('N'))
-$compose = @'
+$ports = @{}
+$portListeners = [Collections.Generic.List[Net.Sockets.TcpListener]]::new()
+try {
+  foreach ($name in @('postgres','redpanda','fraud','ledger','gateway','mailpit','console','prometheus','grafana','jaeger','otlpGrpc','otlpHttp')) {
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    $listener.Start()
+    $portListeners.Add($listener)
+    $ports[$name] = $listener.LocalEndpoint.Port
+  }
+} finally {
+  foreach ($listener in $portListeners) { $listener.Stop() }
+}
+$compose = @"
 services:
   postgres:
-    ports: !override ["127.0.0.1:25432:5432"]
+    ports: !override ["127.0.0.1:$($ports.postgres):5432"]
   redpanda:
-    ports: !override ["127.0.0.1:29092:19092"]
+    ports: !override ["127.0.0.1:$($ports.redpanda):19092"]
   fraud:
-    ports: !override ["127.0.0.1:29002:9002"]
+    ports: !override ["127.0.0.1:$($ports.fraud):9002"]
   ledger:
-    ports: !override ["127.0.0.1:29001:9001"]
+    ports: !override ["127.0.0.1:$($ports.ledger):9001"]
   gateway:
-    ports: !override ["127.0.0.1:28080:8080"]
+    ports: !override ["127.0.0.1:$($ports.gateway):8080"]
   mailpit:
-    ports: !override ["127.0.0.1:28025:8025"]
+    ports: !override ["127.0.0.1:$($ports.mailpit):8025"]
   console:
-    ports: !override ["127.0.0.1:23001:80"]
+    ports: !override ["127.0.0.1:$($ports.console):80"]
   prometheus:
-    ports: !override ["127.0.0.1:29090:9090"]
+    ports: !override ["127.0.0.1:$($ports.prometheus):9090"]
   grafana:
-    ports: !override ["127.0.0.1:23000:3000"]
+    ports: !override ["127.0.0.1:$($ports.grafana):3000"]
   jaeger:
     ports: !override
-      - "127.0.0.1:26686:16686"
-      - "127.0.0.1:24317:4317"
-      - "127.0.0.1:24318:4318"
-'@
+      - "127.0.0.1:$($ports.jaeger):16686"
+      - "127.0.0.1:$($ports.otlpGrpc):4317"
+      - "127.0.0.1:$($ports.otlpHttp):4318"
+"@
 Set-Content -LiteralPath $override -Value $compose -Encoding utf8
 $oldProxy = $env:E2E_GATEWAY_PROXY
 $oldLive = $env:E2E_LIVE_API
@@ -35,7 +47,7 @@ $oldVerification = $env:AUTH_REQUIRE_EMAIL_VERIFICATION
 $oldSMTPHost = $env:AUTH_SMTP_HOST
 $oldSMTPPort = $env:AUTH_SMTP_PORT
 $oldSMTPInsecure = $env:AUTH_SMTP_ALLOW_INSECURE
-$env:E2E_GATEWAY_PROXY = 'http://127.0.0.1:28080'
+$env:E2E_GATEWAY_PROXY = "http://127.0.0.1:$($ports.gateway)"
 $env:E2E_LIVE_API = '1'
 $env:AUTH_REQUIRE_EMAIL_VERIFICATION = 'false'
 $env:AUTH_SMTP_HOST = 'mailpit'
@@ -47,8 +59,8 @@ try {
   $ready = $false
   for ($attempt = 0; $attempt -lt 90; $attempt++) {
     try {
-      Invoke-WebRequest -Uri 'http://127.0.0.1:28080/healthz' -TimeoutSec 2 -UseBasicParsing | Out-Null
-      Invoke-WebRequest -Uri 'http://127.0.0.1:23001/' -TimeoutSec 2 -UseBasicParsing | Out-Null
+      Invoke-WebRequest -Uri "http://127.0.0.1:$($ports.gateway)/healthz" -TimeoutSec 2 -UseBasicParsing | Out-Null
+      Invoke-WebRequest -Uri "http://127.0.0.1:$($ports.console)/" -TimeoutSec 2 -UseBasicParsing | Out-Null
       $ready = $true
       break
     } catch { Start-Sleep -Seconds 2 }
@@ -62,7 +74,7 @@ export default defineConfig({
   testDir: '$($testRoot.Replace('\', '/'))/e2e',
   fullyParallel: true,
   reporter: 'list',
-  use: { baseURL: 'http://127.0.0.1:23001', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
+  use: { baseURL: 'http://127.0.0.1:$($ports.console)', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
 })
 "@
   $configPath = Join-Path $testRoot 'playwright.config.mjs'

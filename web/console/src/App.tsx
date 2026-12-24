@@ -43,6 +43,7 @@ import { ConsolePageHeading } from './layout/ConsolePageHeading'
 import { useConsoleData } from './hooks/useConsoleData'
 import type { FeedRow } from './hooks/useConsoleData'
 import { GlobalSearch } from './search/GlobalSearch'
+import { PaymentTable, ReviewTable } from './pages/PaymentTables'
 
 const gatewayAdapter = new HttpGatewayAdapter()
 const gateway = new PaymentConsole(gatewayAdapter)
@@ -221,10 +222,19 @@ function PaymentConsoleApp() {
     [payments, selectedReview],
   )
 
+  const selectedPaymentReview = useMemo(() => {
+    if (!selectedPayment) return undefined
+    const review = reviews.find((item) => item.payment_id === selectedPayment.payment_id)
+    return review ? { ...review, reasons: selectedPayment.reasons } : undefined
+  }, [reviews, selectedPayment])
+
   const enrichedSelectedReview = useMemo(() => {
     if (!selectedReview) return null
-    if (selectedReview.account_id || !selectedReviewPayment?.account_id) return selectedReview
-    return { ...selectedReview, account_id: selectedReviewPayment.account_id }
+    return {
+      ...selectedReview,
+      account_id: selectedReview.account_id || selectedReviewPayment?.account_id,
+      reasons: selectedReviewPayment?.reasons ?? selectedReview.reasons ?? [],
+    }
   }, [selectedReview, selectedReviewPayment])
 
   const filteredPayments = useMemo(() => {
@@ -586,7 +596,7 @@ function PaymentConsoleApp() {
         <PaymentDetailModal
           key={selectedPayment.payment_id}
           payment={selectedPayment}
-          review={reviews.find((item) => item.payment_id === selectedPayment.payment_id)}
+          review={selectedPaymentReview}
           onClose={() => setSelectedPayment(null)}
         />
       )}
@@ -644,92 +654,11 @@ function reviewActivityLabel(step: string, t: TFunction) {
       : t('activity.investigationUpdated')
 }
 
-function ReviewTable({ reviews, hasAnyReviews, onSelect, onCreate }: { reviews: Review[]; hasAnyReviews: boolean; onSelect: (review: Review) => void; onCreate?: () => void }) {
-  const { t, i18n } = useTranslation()
-  const locale = intlLocale(i18n.resolvedLanguage)
-  if (!reviews.length) {
-    return (
-      <div className="empty-state compact">
-        <div className="empty-icon"><Icon name="inbox" /></div>
-        <strong>{hasAnyReviews ? t('reviews.noMatchesTitle') : t('reviews.nothing')}</strong>
-        <p>{hasAnyReviews ? t('reviews.noMatchesDescription') : t('reviews.empty')}</p>
-        {onCreate && (
-          <button className="button button-primary" type="button" onClick={onCreate}>
-            <Icon name="plus" /> {t('page.newPayment')}
-          </button>
-        )}
-      </div>
-    )
-  }
-  return <div className="table-scroll"><table><thead><tr><th>{t('reviews.payment')}</th><th>{t('reviews.account')}</th><th>{t('reviews.amount')}</th><th>{t('reviews.risk')}</th><th>{t('reviews.recommendation')}</th><th>{t('reviews.status')}</th><th /></tr></thead><tbody>{reviews.map((review) => <tr key={review.payment_id} onClick={() => onSelect(review)} className="clickable-row"><td><span className="payment-ref">{shortId(review.payment_id)}</span><small>{review.merchant_category}</small></td><td className="review-account-cell" title={review.account_id || ''}><span>{review.account_name || (review.account_id ? shortId(review.account_id) : t('reviews.notProvided'))}</span>{review.account_name && review.account_id && <small>{shortId(review.account_id)}</small>}</td><td className="amount-cell">{formatMoney(review.amount_cents, review.currency, locale)}</td><td><RiskScore score={review.risk_score} /></td><td><Recommendation value={review.recommendation} /></td><td><StatusBadge value={review.status} /></td><td><button className="row-action" aria-label={t('reviews.open', { id: review.payment_id })}><Icon name="arrow-right" /></button></td></tr>)}</tbody></table></div>
-}
-
-function PaymentTable({ payments, hasAnyPayments, onSelect, onCreate }: { payments: Payment[]; hasAnyPayments: boolean; onSelect: (payment: Payment) => void; onCreate?: () => void }) {
-  const { t, i18n } = useTranslation()
-  const locale = intlLocale(i18n.resolvedLanguage)
-  if (!payments.length) {
-    return (
-      <div className="empty-state compact">
-        <div className="empty-icon"><Icon name="arrows" /></div>
-        <strong>{hasAnyPayments ? t('payments.noMatchesTitle') : t('payments.emptyTitle')}</strong>
-        <p>{hasAnyPayments ? t('payments.noMatchesDescription') : t('payments.emptyDescription')}</p>
-        {onCreate && (
-          <button className="button button-primary" type="button" onClick={onCreate}>
-            <Icon name="plus" /> {t('page.newPayment')}
-          </button>
-        )}
-      </div>
-    )
-  }
-  return (
-    <div className="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>{t('reviews.payment')}</th>
-            <th>{t('payments.account')}</th>
-            <th>{t('reviews.amount')}</th>
-            <th>{t('reviews.risk')}</th>
-            <th>{t('payments.reasons')}</th>
-            <th>{t('payments.decision')}</th>
-            <th>{t('payments.time')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {payments.map((payment) => (
-            <tr key={payment.payment_id} className="clickable-row" onClick={() => onSelect(payment)}>
-              <td><span className="payment-ref">{shortId(payment.payment_id)}</span><small>{payment.merchant_category}</small></td>
-              <td className="muted-cell" title={payment.account_id}>{shortId(payment.account_id)}</td>
-              <td className="amount-cell">{formatMoney(payment.amount_cents, payment.currency, locale)}</td>
-              <td><RiskScore score={payment.risk_score} /></td>
-              <td>
-                <div className="reason-tags">
-                  {payment.reasons.length ? payment.reasons.slice(0, 2).map((reason) => (
-                    <span className="reason-pill" key={reason}>{reason}</span>
-                  )) : <span className="muted-cell">{t('common.notAvailable')}</span>}
-                </div>
-              </td>
-              <td><StatusBadge value={payment.status} /></td>
-              <td className="muted-cell">{relativeTime(payment.created_at_unix_ms, locale, t('common.justNow'))}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
 function RiskScore({ score }: { score: number }) {
   const { i18n, t } = useTranslation()
   const level = score >= 0.7 ? 'high' : score >= 0.4 ? 'medium' : 'low'
   const formattedScore = new Intl.NumberFormat(intlLocale(i18n.resolvedLanguage), { style: 'percent', maximumFractionDigits: 0 }).format(score)
   return <span className={`risk-score ${level}`} title={t('tooltips.risk')} aria-label={`${t('reviews.risk')}: ${formattedScore}. ${t('tooltips.risk')}`}><i aria-hidden="true" />{formattedScore}</span>
-}
-
-function Recommendation({ value }: { value: string }) {
-  const { t } = useTranslation()
-  const label = value === 'approve' ? t('recommendation.approve') : value === 'deny' ? t('recommendation.deny') : value ? t('recommendation.escalate') : t('recommendation.pending')
-  return <span className={`recommendation ${value || 'pending'}`} title={t('tooltips.recommendation')}><span aria-hidden="true" />{label}</span>
 }
 
 function StatusBadge({ value }: { value: string }) {
@@ -1011,7 +940,7 @@ function PaymentDetailModal({ payment, review, onClose }: { payment: Payment; re
           <div className="drawer-section-title"><div><h3 id="payment-timeline-title">{t('payments.timeline')}</h3></div></div>
           <ol className="payment-timeline-list">
             <li><strong>{t('activity.payment', { status: formatStatus(payment.status, t) })}</strong><span>{formatDateTime(payment.created_at_unix_ms, locale)}</span></li>
-            {review && <li><strong>{t('reviews.automatedAnalysis')}</strong><span>{review.report || t('reviews.reportPending')}</span>{review.recommendation && <small>{t('reviews.recommendation')}: {t(`recommendation.${review.recommendation}`, { defaultValue: review.recommendation })}</small>}</li>}
+            {review && <li><strong>{t('reviews.automatedAnalysis')}</strong><InvestigationSummary review={review} /></li>}
             {review?.decision_history?.map((entry, index) => <li key={`${entry.created_at_unix_ms}-${index}`}><strong>{t(entry.decision === 'approved' ? 'reviews.approve' : 'reviews.deny')} · {entry.operator}</strong><span>{entry.reason}</span><small>{formatDateTime(entry.created_at_unix_ms, locale)}</small></li>)}
           </ol>
         </section>
@@ -1154,7 +1083,7 @@ function ReviewDrawer({
                 <span>{t('reviews.automatedAnalysis')}</span>
               </div>
             </div>
-            <div className="report-card">{review.report || t('reviews.reportPending')}</div>
+            <InvestigationSummary review={review} />
           </section>
 
           {(review.decision_history?.length || review.decision_reason) ? (
@@ -1213,6 +1142,29 @@ function ReviewDrawer({
 
 function Detail({ label, value }: { label: string; value: string }) {
   return <div className="detail-item"><span>{label}</span><strong title={value}>{value}</strong></div>
+}
+
+function InvestigationSummary({ review }: { review: Review }) {
+  const { t } = useTranslation()
+  const recommendation = review.recommendation
+    ? t(`recommendation.${review.recommendation}`, { defaultValue: review.recommendation })
+    : t('reviews.awaitingInvestigation')
+  const signals = review.reasons ?? []
+  const labelForSignal = (signal: string) => {
+    const key = signal.split(':', 1)[0]
+    const translated = t(`reviews.riskSignals.${key}`, { defaultValue: '' })
+    return translated || signal.replaceAll('_', ' ')
+  }
+
+  return (
+    <div className="investigation-summary">
+      <strong>{t('reviews.translatedSummary')}</strong>
+      <p>{t('reviews.translatedSummaryIntro', { recommendation })}</p>
+      {signals.length > 0 && <ul>{signals.map((signal) => <li key={signal}>{labelForSignal(signal)}</li>)}</ul>}
+      {review.report && <details><summary>{t('reviews.originalReport')}</summary><div className="report-card">{review.report}</div></details>}
+      {!review.report && signals.length === 0 && <p className="muted-cell">{t('reviews.reportPending')}</p>}
+    </div>
+  )
 }
 
 function errorMessage(cause: unknown) {

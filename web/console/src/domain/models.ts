@@ -50,6 +50,7 @@ export interface PaymentResult {
 
 export interface Review {
   payment_id: string
+  reasons?: string[]
   account_name?: string
   status: string
   report: string

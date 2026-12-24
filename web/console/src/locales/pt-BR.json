@@ -47,7 +47,11 @@
     "empty": "Nenhum resultado encontrado.",
     "review": "Caso de análise",
     "shortcut": "Atalho: Ctrl + K",
-    "kinds": { "payment": "Pagamento", "review": "Caso", "account": "Conta" }
+    "kinds": {
+      "payment": "Pagamento",
+      "review": "Caso",
+      "account": "Conta"
+    }
   },
   "navigation": {
     "label": "Navegação principal",
@@ -157,7 +161,12 @@
     "memberSince": "Conta criada",
     "accountId": "Identificador",
     "role": "Acesso no workspace",
-    "roles": { "owner": "Proprietário", "admin": "Administrador", "operator": "Operador", "viewer": "Leitor" },
+    "roles": {
+      "owner": "Proprietário",
+      "admin": "Administrador",
+      "operator": "Operador",
+      "viewer": "Leitor"
+    },
     "manageAccess": "Gerenciar acessos",
     "accessTitle": "Acessos do workspace",
     "accessDescription": "Adicione uma conta cadastrada ou altere o nível de acesso dos membros.",
@@ -305,7 +314,20 @@
     "decisionReasonPlaceholder": "Explique por que este pagamento foi aprovado ou recusado.",
     "reasonRequired": "Informe uma justificativa antes de confirmar.",
     "decisionApproved": "Caso {{id}} aprovado com sucesso.",
-    "decisionDenied": "Caso {{id}} recusado com sucesso."
+    "decisionDenied": "Caso {{id}} recusado com sucesso.",
+    "translatedSummary": "Resumo para operação",
+    "translatedSummaryIntro": "Com base nos sinais estruturados, a recomendação automatizada é {{recommendation}}.",
+    "originalReport": "Texto original da investigação",
+    "riskSignals": {
+      "fast_rules_passed": "Regras rápidas concluídas",
+      "ml_score_confident": "Modelo de risco com resultado confiável",
+      "card_blocklisted": "Cartão bloqueado",
+      "ambiguous_score_manual_review": "Pontuação ambígua; exige análise humana",
+      "ml_stage_skipped": "Etapa do modelo de risco ignorada",
+      "fraud_service_unavailable": "Serviço antifraude indisponível",
+      "geo_lookup_failed": "Não foi possível consultar a localização",
+      "semantic_cache_hit": "Correspondência encontrada no histórico de risco"
+    }
   },
   "payments": {
     "title": "Pagamentos recentes",

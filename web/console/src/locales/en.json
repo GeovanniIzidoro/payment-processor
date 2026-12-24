@@ -47,7 +47,11 @@
     "empty": "No results found.",
     "review": "Review case",
     "shortcut": "Shortcut: Ctrl + K",
-    "kinds": { "payment": "Payment", "review": "Case", "account": "Account" }
+    "kinds": {
+      "payment": "Payment",
+      "review": "Case",
+      "account": "Account"
+    }
   },
   "navigation": {
     "label": "Main navigation",
@@ -157,7 +161,12 @@
     "memberSince": "Created",
     "accountId": "Account ID",
     "role": "Workspace access",
-    "roles": { "owner": "Owner", "admin": "Admin", "operator": "Operator", "viewer": "Viewer" },
+    "roles": {
+      "owner": "Owner",
+      "admin": "Admin",
+      "operator": "Operator",
+      "viewer": "Viewer"
+    },
     "manageAccess": "Manage access",
     "accessTitle": "Workspace access",
     "accessDescription": "Add a registered account or change a member's access level.",
@@ -305,7 +314,20 @@
     "decisionReasonPlaceholder": "Explain why this payment was approved or denied.",
     "reasonRequired": "Add a justification before confirming.",
     "decisionApproved": "Case {{id}} approved successfully.",
-    "decisionDenied": "Case {{id}} rejected successfully."
+    "decisionDenied": "Case {{id}} rejected successfully.",
+    "translatedSummary": "Operational summary",
+    "translatedSummaryIntro": "Based on the structured signals, the automated recommendation is {{recommendation}}.",
+    "originalReport": "Original investigation report",
+    "riskSignals": {
+      "fast_rules_passed": "Fast rules completed",
+      "ml_score_confident": "Risk model returned a confident result",
+      "card_blocklisted": "Card is blocklisted",
+      "ambiguous_score_manual_review": "Ambiguous score; human review required",
+      "ml_stage_skipped": "Risk model stage was skipped",
+      "fraud_service_unavailable": "Fraud service was unavailable",
+      "geo_lookup_failed": "Location lookup failed",
+      "semantic_cache_hit": "Related risk history was found"
+    }
   },
   "payments": {
     "title": "Recent payments",

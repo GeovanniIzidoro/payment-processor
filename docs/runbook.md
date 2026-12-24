@@ -3,7 +3,7 @@
 Operational commands and checks for the local stack.
 
 > [!NOTE]
-> Estes comandos e verificações de fumaça (*smoke checks*) são aplicáveis **após** a implementação dos serviços Go (Módulo 2 em diante). Ao clonar o repositório inicial limpo (*scratch*), os contêineres Go (`gateway`, `ledger`, `fraud`, `investigator`) irão compilar, iniciar e encerrar imediatamente, restando ativos apenas os serviços de infraestrutura (Postgres, Redpanda, Grafana, Console).
+> Estes comandos e verificacoes de fumaca (*smoke checks*) sao aplicaveis **apos** a implementacao dos servicos Go (Modulo 2 em diante). Ao clonar o repositorio inicial limpo (*scratch*), os containers Go (`gateway`, `ledger`, `fraud`, `investigator`) irao compilar, iniciar e encerrar imediatamente, restando ativos apenas os servicos de infraestrutura (Postgres, Redpanda, Grafana, Console).
 
 ## Start and stop
 
@@ -148,10 +148,10 @@ the only copy. The smoke script checks Console, Gateway, Grafana and Jaeger.
 
 ## Isolated interview demo
 
-Run `.scriptsstart-demo.ps1` to start a separate Compose project at Console
+Run `scripts/start-demo.ps1` to start a separate Compose project at Console
 port 23001, Gateway port 28080 and Grafana port 23000. It seeds a synthetic
 owner, account and approved, denied and manual-review payments. Run
-`.scriptseset-demo.ps1` to discard and recreate only the demo project's
+`scripts/reset-demo.ps1` to discard and recreate only the demo project's
 database volume. The primary local project and its Postgres volume are not
 affected. Demo credentials are printed by the startup script and must remain
 local; they are intended only for this isolated demo environment.
@@ -160,3 +160,11 @@ For the full local test suite, run `go test ./...`, `go vet ./...`,
 `go build ./...`, then from `web/console` run `npm run lint`, `npm test`,
 `npm run build`, and `npm run test:e2e`. CI also runs a disposable Compose
 stack and exercises two real Gateway sessions against isolated workspaces.
+
+## Additional validation (2026-12-24)
+
+- Console loading is split into hooks for payments, the review queue, and live activity. Payment and review tables are separate components.
+- The investigation drawer shows an operational summary in Portuguese or English, with a translated recommendation and structured signals. The original free-text report remains available for audit.
+- Backup and restore were exercised with a disposable Postgres instance: a value changed after backup was restored to its original value. Temporary containers and volume were removed.
+- `scripts/e2e-fullstack.ps1` uses a unique project name and available ports to avoid conflicts with local and demo stacks. The full-stack run passed all three scenarios.
+- Console lint, 29 unit tests, build, and simulated E2E passed.
