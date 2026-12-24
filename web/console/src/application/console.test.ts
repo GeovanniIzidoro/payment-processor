@@ -16,6 +16,8 @@ describe('PaymentConsole', () => {
     const createPayment = vi.fn().mockResolvedValue({ payment_id: 'payment-1' })
     const port: PaymentGatewayPort = {
       health: vi.fn(),
+      listAccounts: vi.fn(),
+      createAccount: vi.fn(),
       recentPayments: vi.fn(),
       listReviews: vi.fn(),
       createPayment,

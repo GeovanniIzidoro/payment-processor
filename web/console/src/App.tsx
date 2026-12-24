@@ -24,6 +24,7 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  UsersRound,
   X,
   Zap,
 } from 'lucide-react'
@@ -31,7 +32,8 @@ import type { LucideIcon } from 'lucide-react'
 import { isUserFacingReviewProgress, PaymentConsole } from './application/console'
 import type { ConnectionState } from './application/console'
 import { HttpGatewayAdapter } from './infrastructure/http/HttpGatewayAdapter'
-import type { Payment, Review, ReviewDecision, ReviewProgress } from './domain/models'
+import type { CreateAccountRequest, LedgerAccount, Payment, Review, ReviewDecision, ReviewProgress } from './domain/models'
+import { AccountsPage, LedgerAccountModal } from './accounts/LedgerAccounts'
 import { ThemeToggle } from './theme/ThemeProvider'
 import { LanguageSelector } from './LanguageSelector'
 import i18n from './i18n'
@@ -43,7 +45,7 @@ import { AuthScreen } from './auth/AuthScreen'
 
 const gateway = new PaymentConsole(new HttpGatewayAdapter())
 
-type Section = 'overview' | 'payments' | 'reviews'
+type Section = 'overview' | 'payments' | 'reviews' | 'accounts'
 type PaymentFilter = 'all' | 'approved' | 'denied' | 'manual_review'
 type ReviewFilter = 'all' | 'open' | 'closed'
 
@@ -118,13 +120,16 @@ function PaymentConsoleApp() {
   const [feedState, setFeedState] = useState<ConnectionState>('connecting')
   const [payments, setPayments] = useState<Payment[]>([])
   const [reviews, setReviews] = useState<Review[]>([])
+  const [accounts, setAccounts] = useState<LedgerAccount[]>([])
   const [activity, setActivity] = useState<FeedRow[]>([])
   const [paymentsLoading, setPaymentsLoading] = useState(false)
   const [reviewsLoading, setReviewsLoading] = useState(false)
+  const [accountsLoading, setAccountsLoading] = useState(false)
   const [offline, setOffline] = useState(false)
   const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null)
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null)
   const [isPaymentModalOpen, setPaymentModalOpen] = useState(false)
+  const [isLedgerAccountModalOpen, setLedgerAccountModalOpen] = useState(false)
   const [isAccountModalOpen, setAccountModalOpen] = useState(false)
   const [isNotificationsOpen, setNotificationsOpen] = useState(false)
   const [paymentPreset, setPaymentPreset] = useState<keyof typeof presets>('approved')
@@ -166,6 +171,15 @@ function PaymentConsoleApp() {
     setReviews(await gateway.listReviews())
   }, [])
 
+  const refreshAccounts = useCallback(async () => {
+    setAccountsLoading(true)
+    try {
+      setAccounts(await gateway.listAccounts())
+    } finally {
+      setAccountsLoading(false)
+    }
+  }, [])
+
   useEffect(() => {
     let active = true
     const checkHealth = () => {
@@ -179,8 +193,7 @@ function PaymentConsoleApp() {
       try {
         setPaymentsLoading(true)
         setReviewsLoading(true)
-        await refreshPayments()
-        await refreshReviews()
+        await Promise.all([refreshPayments(), refreshReviews(), refreshAccounts()])
       } catch (cause: unknown) {
         if (active) setError(errorMessage(cause))
       } finally {
@@ -220,7 +233,7 @@ function PaymentConsoleApp() {
       window.clearInterval(healthInterval)
       unsubscribe()
     }
-  }, [refreshPayments, refreshReviews])
+  }, [refreshAccounts, refreshPayments, refreshReviews])
 
   useEffect(() => {
     if (!isNotificationsOpen) return
@@ -328,7 +341,15 @@ function PaymentConsoleApp() {
     const result = await gateway.createPayment(input)
     setNotice(`${t('activity.payment', { status: formatStatus(result.status, t) })} ${shortId(result.payment_id)}`)
     setPaymentModalOpen(false)
-    await Promise.all([refreshPayments(), refreshReviews()])
+    await Promise.all([refreshPayments(), refreshReviews(), refreshAccounts()])
+  }
+
+  async function handleCreateLedgerAccount(request: CreateAccountRequest) {
+    const created = await gateway.createAccount(request)
+    setAccounts((current) => [created, ...current.filter((account) => account.account_id !== created.account_id)].slice(0, 100))
+    setLedgerAccountModalOpen(false)
+    setSection('accounts')
+    setNotice(t('accounts.createdMessage', { name: created.owner_name }))
   }
 
   async function handleDecision(decision: ReviewDecision) {
@@ -344,7 +365,7 @@ function PaymentConsoleApp() {
     void Promise.all([refreshPayments(), refreshReviews()]).catch((cause: unknown) => setError(errorMessage(cause)))
   }
 
-  const sectionTitle = section === 'overview' ? t('sections.overview') : section === 'payments' ? t('sections.payments') : t('sections.reviews')
+  const sectionTitle = section === 'overview' ? t('sections.overview') : section === 'payments' ? t('sections.payments') : section === 'reviews' ? t('sections.reviews') : t('sections.accounts')
   const operatorGreeting = useMemo(() => {
     const key = greetingPeriod === 'morning' ? 'page.greetingMorning' : greetingPeriod === 'afternoon' ? 'page.greetingAfternoon' : 'page.greetingEvening'
     const name = user?.first_name?.trim() || t('page.operatorFallback')
@@ -354,6 +375,12 @@ function PaymentConsoleApp() {
   function openPaymentModal(preset: keyof typeof presets = 'approved') {
     setPaymentPreset(preset)
     setPaymentModalOpen(true)
+  }
+
+  function openLedgerAccountFromPayment() {
+    setPaymentModalOpen(false)
+    setSection('accounts')
+    setLedgerAccountModalOpen(true)
   }
 
   return (
@@ -373,6 +400,7 @@ function PaymentConsoleApp() {
           <NavButton label={t('navigation.overview')} active={section === 'overview'} icon="grid" onClick={() => setSection('overview')}>{t('navigation.overview')}</NavButton>
           <NavButton label={t('navigation.payments')} active={section === 'payments'} icon="arrows" onClick={() => setSection('payments')}>{t('navigation.payments')}<span className="nav-count">{formatNumber(payments.length, locale)}</span></NavButton>
           <NavButton label={t('navigation.reviews')} active={section === 'reviews'} icon="inbox" onClick={() => setSection('reviews')}>{t('navigation.reviews')}<span className="nav-count alert-count">{formatNumber(openReviews.length, locale)}</span></NavButton>
+          <NavButton label={t('navigation.accounts')} active={section === 'accounts'} icon="users" onClick={() => setSection('accounts')}>{t('navigation.accounts')}<span className="nav-count">{formatNumber(accounts.length, locale)}</span></NavButton>
         </nav>
 
         <div className="observability-section">
@@ -486,11 +514,15 @@ function PaymentConsoleApp() {
 
         <div className="page-content">
           <div className="page-heading">
-            <div><div className="eyebrow"><span className="eyebrow-line" /> {t('app.paymentControlCenter')}</div><h1>{section === 'overview' ? operatorGreeting : sectionTitle}<span className="heading-period">.</span></h1><p>{section === 'overview' ? t('page.overviewDescription') : section === 'payments' ? t('page.paymentsDescription') : t('page.reviewsDescription')}</p></div>
-            <button className="button button-primary" onClick={() => openPaymentModal()}><Icon name="plus" /> {t('page.newPayment')}</button>
+            <div><div className="eyebrow"><span className="eyebrow-line" /> {t('app.paymentControlCenter')}</div><h1>{section === 'overview' ? operatorGreeting : sectionTitle}<span className="heading-period">.</span></h1><p>{section === 'overview' ? t('page.overviewDescription') : section === 'payments' ? t('page.paymentsDescription') : section === 'reviews' ? t('page.reviewsDescription') : t('page.accountsDescription')}</p></div>
+            {section === 'accounts' ? (
+              <button className="button button-primary" type="button" onClick={() => setLedgerAccountModalOpen(true)}><Icon name="plus" /> {t('accounts.new')}</button>
+            ) : (
+              <button className="button button-primary" type="button" onClick={() => openPaymentModal()}><Icon name="plus" /> {t('page.newPayment')}</button>
+            )}
           </div>
 
-          <section className="stats-grid" aria-label={t('stats.label')}>
+          {section !== 'accounts' && <section className="stats-grid" aria-label={t('stats.label')}>
             {paymentsLoading || reviewsLoading ? (
               <div className="skeleton-row">
                 <div className="skeleton skeleton-stat" />
@@ -506,9 +538,9 @@ function PaymentConsoleApp() {
                 <StatCard label={t('stats.liveStream')} value={feedState === 'connected' ? t('stats.live') : t('stats.paused')} detail={feedState === 'connected' ? t('stats.receivingEvents') : t('stats.reconnecting')} icon="activity" tone={feedState === 'connected' ? 'green' : 'slate'} />
               </>
             )}
-          </section>
+          </section>}
 
-          {section !== 'reviews' && (
+          {section !== 'reviews' && section !== 'accounts' && (
             <div className="dashboard-grid">
               <section className="panel activity-panel">
                 <PanelHeading title={t('activity.title')} subtitle={t('activity.subtitle')} action={<span className={`stream-pill ${feedState}`}><i />{feedState === 'connected' ? t('activity.live') : feedState === 'connecting' ? t('activity.connecting') : t('activity.reconnecting')}</span>} />
@@ -527,7 +559,7 @@ function PaymentConsoleApp() {
             </div>
           )}
 
-          {section !== 'payments' && (
+          {section !== 'payments' && section !== 'accounts' && (
             <section className="panel review-panel">
               <PanelHeading
                 title={t('reviews.title')}
@@ -610,6 +642,10 @@ function PaymentConsoleApp() {
               />
             </section>
           )}
+
+          {section === 'accounts' && (
+            <AccountsPage accounts={accounts} loading={accountsLoading} onCreate={() => setLedgerAccountModalOpen(true)} />
+          )}
         </div>
         <footer className="footer"><span>{t('app.footer')}</span><span>{t('app.gatewayConnection')} <i className={`status-dot ${health}`} /></span></footer>
       </main>
@@ -617,8 +653,16 @@ function PaymentConsoleApp() {
       {isPaymentModalOpen && (
         <PaymentModal
           initialPreset={paymentPreset}
+          accounts={accounts}
           onClose={() => setPaymentModalOpen(false)}
           onSubmit={handleCreatePayment}
+          onManageAccounts={openLedgerAccountFromPayment}
+        />
+      )}
+      {isLedgerAccountModalOpen && (
+        <LedgerAccountModal
+          onClose={() => setLedgerAccountModalOpen(false)}
+          onSubmit={handleCreateLedgerAccount}
         />
       )}
       {selectedPayment && (
@@ -700,7 +744,7 @@ function ReviewTable({ reviews, hasAnyReviews, onSelect, onCreate }: { reviews: 
       </div>
     )
   }
-  return <div className="table-scroll"><table><thead><tr><th>{t('reviews.payment')}</th><th>{t('reviews.account')}</th><th>{t('reviews.amount')}</th><th>{t('reviews.risk')}</th><th>{t('reviews.recommendation')}</th><th>{t('reviews.status')}</th><th /></tr></thead><tbody>{reviews.map((review) => <tr key={review.payment_id} onClick={() => onSelect(review)} className="clickable-row"><td><span className="payment-ref">{shortId(review.payment_id)}</span><small>{review.merchant_category}</small></td><td className="muted-cell" title={review.account_id || ''}>{review.account_id ? shortId(review.account_id) : t('reviews.notProvided')}</td><td className="amount-cell">{formatMoney(review.amount_cents, review.currency, locale)}</td><td><RiskScore score={review.risk_score} /></td><td><Recommendation value={review.recommendation} /></td><td><StatusBadge value={review.status} /></td><td><button className="row-action" aria-label={t('reviews.open', { id: review.payment_id })}><Icon name="arrow-right" /></button></td></tr>)}</tbody></table></div>
+  return <div className="table-scroll"><table><thead><tr><th>{t('reviews.payment')}</th><th>{t('reviews.account')}</th><th>{t('reviews.amount')}</th><th>{t('reviews.risk')}</th><th>{t('reviews.recommendation')}</th><th>{t('reviews.status')}</th><th /></tr></thead><tbody>{reviews.map((review) => <tr key={review.payment_id} onClick={() => onSelect(review)} className="clickable-row"><td><span className="payment-ref">{shortId(review.payment_id)}</span><small>{review.merchant_category}</small></td><td className="review-account-cell" title={review.account_id || ''}><span>{review.account_name || (review.account_id ? shortId(review.account_id) : t('reviews.notProvided'))}</span>{review.account_name && review.account_id && <small>{shortId(review.account_id)}</small>}</td><td className="amount-cell">{formatMoney(review.amount_cents, review.currency, locale)}</td><td><RiskScore score={review.risk_score} /></td><td><Recommendation value={review.recommendation} /></td><td><StatusBadge value={review.status} /></td><td><button className="row-action" aria-label={t('reviews.open', { id: review.payment_id })}><Icon name="arrow-right" /></button></td></tr>)}</tbody></table></div>
 }
 
 function PaymentTable({ payments, hasAnyPayments, onSelect, onCreate }: { payments: Payment[]; hasAnyPayments: boolean; onSelect: (payment: Payment) => void; onCreate?: () => void }) {
@@ -782,16 +826,20 @@ function PresetButton({ kind, title, note, icon, onClick }: { kind: keyof typeof
 
 function PaymentModal({
   initialPreset,
+  accounts,
   onClose,
   onSubmit,
+  onManageAccounts,
 }: {
   initialPreset: keyof typeof presets
+  accounts: LedgerAccount[]
   onClose: () => void
   onSubmit: (input: { account_id: string; card_fingerprint: string; amount_cents: number; currency: string; merchant_category: string }) => Promise<void>
+  onManageAccounts: () => void
 }) {
   const { t } = useTranslation()
   const [preset, setPreset] = useState<keyof typeof presets>(initialPreset)
-  const [form, setForm] = useState<PaymentForm>({ ...presets[initialPreset] })
+  const [form, setForm] = useState<PaymentForm>(() => ({ ...presets[initialPreset], accountId: accounts[0]?.account_id || '' }))
   const [submitting, setSubmitting] = useState(false)
   const [localError, setLocalError] = useState('')
   const [lastInput, setLastInput] = useState<{ account_id: string; card_fingerprint: string; amount_cents: number; currency: string; merchant_category: string } | null>(null)
@@ -806,7 +854,7 @@ function PaymentModal({
 
   function choosePreset(value: keyof typeof presets) {
     setPreset(value)
-    setForm({ ...presets[value] })
+    setForm({ ...presets[value], accountId: form.accountId || accounts[0]?.account_id || '' })
     setLocalError('')
   }
 
@@ -892,6 +940,30 @@ function PaymentModal({
                 </small>
               </span>
             </label>
+
+            <div className="account-chooser span-two">
+              <div className="account-chooser-heading">
+                <strong>{t('modal.registeredAccounts')}</strong>
+                <button className="text-button" type="button" onClick={onManageAccounts}>{t('modal.manageAccounts')}</button>
+              </div>
+              {accounts.length ? (
+                <div className="account-choice-list">
+                  {accounts.map((account) => (
+                    <button
+                      key={account.account_id}
+                      type="button"
+                      className={`account-choice ${form.accountId === account.account_id ? 'selected' : ''}`}
+                      onClick={() => setForm({ ...form, accountId: account.account_id })}
+                      title={account.account_id}
+                    >
+                      <span>{account.owner_name}</span><small>{account.currency} · …{account.account_id.slice(-4)}</small>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="account-chooser-empty">{t('modal.noRegisteredAccounts')}</p>
+              )}
+            </div>
 
             <label className="field span-two">
               {t('modal.cardFingerprint')}
@@ -1110,7 +1182,7 @@ function ReviewDrawer({
 
           <div className="detail-grid">
             <Detail label={t('reviews.paymentId')} value={review.payment_id} />
-            <Detail label={t('reviews.account')} value={review.account_id ? shortId(review.account_id) : t('reviews.notProvided')} />
+            <Detail label={t('reviews.account')} value={review.account_name && review.account_id ? `${review.account_name} · ${shortId(review.account_id)}` : review.account_id ? shortId(review.account_id) : t('reviews.notProvided')} />
             <Detail label={t('reviews.recommendation')} value={review.recommendation ? t(`recommendation.${review.recommendation}`, { defaultValue: review.recommendation }) : t('reviews.awaitingInvestigation')} />
             <Detail label={t('reviews.decisionBy')} value={review.decided_by || t('reviews.notDecided')} />
           </div>
@@ -1265,12 +1337,13 @@ function relativeTime(timestamp: number, locale: string, justNow: string) {
   return formatter.format(-Math.floor(seconds / 86400), 'day')
 }
 
-type IconName = 'grid' | 'arrows' | 'inbox' | 'dots' | 'chevron-right' | 'bell' | 'plus' | 'pulse' | 'check' | 'shield' | 'activity' | 'bolt' | 'arrow-right' | 'spark' | 'close' | 'refresh' | 'refresh-cw' | 'lock' | 'alert'
+type IconName = 'grid' | 'arrows' | 'inbox' | 'users' | 'dots' | 'chevron-right' | 'bell' | 'plus' | 'pulse' | 'check' | 'shield' | 'activity' | 'bolt' | 'arrow-right' | 'spark' | 'close' | 'refresh' | 'refresh-cw' | 'lock' | 'alert'
 
 const iconComponents: Record<IconName, LucideIcon> = {
   grid: LayoutDashboard,
   arrows: ArrowDownUp,
   inbox: Inbox,
+  users: UsersRound,
   dots: Ellipsis,
   'chevron-right': ChevronRight,
   bell: Bell,

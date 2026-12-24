@@ -45,6 +45,8 @@ type PaymentProcessor interface {
 type Repository interface {
 	FindIdempotencyKey(ctx context.Context, key, requestHash string) (result domain.Result, found bool, conflict bool, err error)
 	PersistDecision(ctx context.Context, cmd PersistCommand) error
+	CreateAccount(ctx context.Context, ownerName, currency string) (AccountEntry, error)
+	ListAccounts(ctx context.Context, limit int) ([]AccountEntry, error)
 	AccountHistory(ctx context.Context, accountID string, limit int) ([]HistoryEntry, error)
 	ListReviews(ctx context.Context, status string, limit int) ([]ReviewEntry, error)
 	RecentPayments(ctx context.Context, limit int) ([]PaymentEntry, error)
@@ -85,10 +87,19 @@ type PaymentEntry struct {
 	CreatedAt        time.Time
 }
 
+// AccountEntry is the account data shown in the operator console.
+type AccountEntry struct {
+	AccountID string
+	OwnerName string
+	Currency  string
+	CreatedAt time.Time
+}
+
 // ReviewEntry is a read model row for payment reviews
 type ReviewEntry struct {
 	PaymentID        string
 	AccountID        string
+	AccountName      string
 	AmountCents      int64
 	Currency         string
 	Status           string

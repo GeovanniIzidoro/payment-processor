@@ -39,12 +39,14 @@
     "label": "Main navigation",
     "overview": "Overview",
     "payments": "Payments",
-    "reviews": "Review queue"
+    "reviews": "Review queue",
+    "accounts": "Accounts"
   },
   "sections": {
     "overview": "Overview",
     "payments": "Payments",
-    "reviews": "Review queue"
+    "reviews": "Review queue",
+    "accounts": "Accounts"
   },
   "theme": {
     "useLight": "Use light theme",
@@ -154,7 +156,29 @@
     "overviewDescription": "A clear view of your payment activity and risk decisions.",
     "paymentsDescription": "Monitor authorization decisions across your payment stream.",
     "reviewsDescription": "Investigate cases and make the final call.",
+    "accountsDescription": "Register Ledger accounts and use them for test payments.",
     "newPayment": "New test payment"
+  },
+  "accounts": {
+    "title": "Registered accounts",
+    "subtitle": "Accounts persisted in Ledger and available for payments.",
+    "new": "New account",
+    "loading": "Loading accounts…",
+    "emptyTitle": "No accounts registered",
+    "emptyDescription": "Register an account to use it in test payments.",
+    "eyebrow": "LEDGER ACCOUNT",
+    "formDescription": "The account will be saved in the database and receive an ID automatically.",
+    "owner": "Account name",
+    "ownerPlaceholder": "e.g. Primary account",
+    "ownerHint": "{{count}}/120 characters",
+    "currency": "Account currency",
+    "id": "Account ID",
+    "created": "Created",
+    "idGenerated": "Ledger will generate the UUID.",
+    "save": "Register account",
+    "createdMessage": "Account “{{name}}” registered.",
+    "invalidName": "Enter a name with no more than 120 characters.",
+    "createFailed": "Could not register the account. Please try again."
   },
   "stats": {
     "label": "Payment summary",
@@ -292,6 +316,9 @@
     "accountFormatHint": "Example: 123e4567-e89b-12d3-a456-426614174000 (8-4-4-4-12 groups; hyphens separate the groups).",
     "accountCharacterCount": "{{count}}/36 characters (32 hexadecimal characters + 4 hyphens)",
     "accountPlaceholder": "e.g. 123e4567-e89b-12d3-a456-426614174000",
+    "registeredAccounts": "Registered accounts",
+    "manageAccounts": "Register account",
+    "noRegisteredAccounts": "No account is registered yet. You can enter a UUID manually or register an account.",
     "invalidUuid": "Enter a UUID in the standard format.",
     "cardFingerprint": "Card fingerprint",
     "amount": "Amount",

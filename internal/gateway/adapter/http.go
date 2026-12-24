@@ -66,6 +66,10 @@ func (h *Handler) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/payments",
 		instrumented("/v1/payments", h.rateLimited(h.createPayment)))
+	mux.HandleFunc("GET /v1/accounts",
+		instrumented("/v1/accounts", h.listAccounts))
+	mux.HandleFunc("POST /v1/accounts",
+		instrumented("/v1/accounts", h.createAccount))
 	mux.HandleFunc("GET /v1/payments/recent",
 		instrumented("/v1/payments/recent", h.recentPayments))
 	mux.HandleFunc("GET /v1/reviews",
@@ -96,6 +100,61 @@ type paymentResponse struct {
 	RiskScore float64  `json:"risk_score"`
 	Reasons   []string `json:"reasons"`
 	Replayed  bool     `json:"replayed"`
+}
+
+type accountResponse struct {
+	AccountID       string `json:"account_id"`
+	OwnerName       string `json:"owner_name"`
+	Currency        string `json:"currency"`
+	CreatedAtUnixMs int64  `json:"created_at_unix_ms"`
+}
+
+func accountPayload(account *ledgerv1.Account) accountResponse {
+	return accountResponse{
+		AccountID:       account.GetAccountId(),
+		OwnerName:       account.GetOwnerName(),
+		Currency:        account.GetCurrency(),
+		CreatedAtUnixMs: account.GetCreatedAtUnixMs(),
+	}
+}
+
+func (h *Handler) listAccounts(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
+	defer cancel()
+
+	resp, err := h.ledger.ListAccounts(ctx, &ledgerv1.ListAccountsRequest{Limit: queryLimit(r)}, grpc.WaitForReady(true))
+	if err != nil {
+		h.writeGRPCError(w, err)
+		return
+	}
+	accounts := make([]accountResponse, 0, len(resp.GetAccounts()))
+	for _, account := range resp.GetAccounts() {
+		accounts = append(accounts, accountPayload(account))
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"accounts": accounts})
+}
+
+func (h *Handler) createAccount(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		OwnerName string `json:"owner_name"`
+		Currency  string `json:"currency"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&request); err != nil {
+		h.writeError(w, http.StatusBadRequest, "invalid json body")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
+	defer cancel()
+	account, err := h.ledger.CreateAccount(ctx, &ledgerv1.CreateAccountRequest{
+		OwnerName: request.OwnerName,
+		Currency:  request.Currency,
+	}, grpc.WaitForReady(true))
+	if err != nil {
+		h.writeGRPCError(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusCreated, accountPayload(account))
 }
 
 func (h *Handler) createPayment(w http.ResponseWriter, r *http.Request) {
@@ -248,6 +307,8 @@ func (h *Handler) listReviews(w http.ResponseWriter, r *http.Request) {
 
 	type review struct {
 		PaymentID        string  `json:"payment_id"`
+		AccountID        string  `json:"account_id"`
+		AccountName      string  `json:"account_name"`
 		Status           string  `json:"status"`
 		Report           string  `json:"report"`
 		Recommendation   string  `json:"recommendation"`
@@ -264,6 +325,8 @@ func (h *Handler) listReviews(w http.ResponseWriter, r *http.Request) {
 	for _, rv := range resp.GetReviews() {
 		out = append(out, review{
 			PaymentID:        rv.GetPaymentId(),
+			AccountID:        rv.GetAccountId(),
+			AccountName:      rv.GetAccountName(),
 			Status:           rv.GetStatus(),
 			Report:           rv.GetReport(),
 			Recommendation:   rv.GetRecommendation(),

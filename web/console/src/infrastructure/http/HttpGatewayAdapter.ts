@@ -1,6 +1,6 @@
 import type { ConnectionState, GatewayEvent, PaymentGatewayPort } from '../../application/console'
 import { decodeGatewayEvent } from '../../application/console'
-import type { Payment, PaymentRequest, PaymentResult, Review, ReviewDecision } from '../../domain/models'
+import type { CreateAccountRequest, LedgerAccount, Payment, PaymentRequest, PaymentResult, Review, ReviewDecision } from '../../domain/models'
 
 type Fetcher = typeof fetch
 
@@ -14,6 +14,19 @@ export class HttpGatewayAdapter implements PaymentGatewayPort {
   async health() {
     const response = await this.fetcher('/healthz')
     if (!response.ok) throw new Error(`Gateway health check failed (${response.status}).`)
+  }
+
+  async listAccounts() {
+    const result = await this.request<{ accounts?: LedgerAccount[] | null }>('/v1/accounts?limit=100')
+    return Array.isArray(result.accounts) ? result.accounts : []
+  }
+
+  createAccount(request: CreateAccountRequest) {
+    return this.request<LedgerAccount>('/v1/accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+    })
   }
 
   async recentPayments() {

@@ -42,6 +42,17 @@ type authorizerRepositoryStub struct {
 	recentRows  []PaymentEntry
 	recentErr   error
 	recentCalls int
+
+	createdAccount        AccountEntry
+	createAccountErr      error
+	createAccountName     string
+	createAccountCurrency string
+	createAccountCalls    int
+
+	accountRows   []AccountEntry
+	accountsErr   error
+	accountsLimit int
+	accountsCalls int
 }
 
 func (r *authorizerRepositoryStub) FindIdempotencyKey(_ context.Context, key, requestHash string) (domain.Result, bool, bool, error) {
@@ -75,6 +86,19 @@ func (r *authorizerRepositoryStub) RecentPayments(_ context.Context, limit int) 
 	r.recentCalls++
 	r.recentLimit = limit
 	return r.recentRows, r.recentErr
+}
+
+func (r *authorizerRepositoryStub) CreateAccount(_ context.Context, ownerName, currency string) (AccountEntry, error) {
+	r.createAccountCalls++
+	r.createAccountName = ownerName
+	r.createAccountCurrency = currency
+	return r.createdAccount, r.createAccountErr
+}
+
+func (r *authorizerRepositoryStub) ListAccounts(_ context.Context, limit int) ([]AccountEntry, error) {
+	r.accountsCalls++
+	r.accountsLimit = limit
+	return r.accountRows, r.accountsErr
 }
 
 func (r *authorizerRepositoryStub) ReviewCase(_ context.Context, _ string) (ReviewCase, bool, error) {

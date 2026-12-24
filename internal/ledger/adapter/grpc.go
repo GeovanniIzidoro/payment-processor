@@ -48,6 +48,41 @@ func (s Server) Authorize(ctx context.Context, req *ledgerv1.AuthorizeRequest) (
 	}, nil
 }
 
+func (s Server) CreateAccount(ctx context.Context, req *ledgerv1.CreateAccountRequest) (*ledgerv1.Account, error) {
+	account, err := s.authorizer.CreateAccount(ctx, req.GetOwnerName(), req.GetCurrency())
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrInvalidAccountName), errors.Is(err, domain.ErrInvalidCurrency):
+			return nil, status.Error(codes.InvalidArgument, err.Error())
+		default:
+			return nil, status.Error(codes.Internal, "account creation failed")
+		}
+	}
+	return &ledgerv1.Account{
+		AccountId:       account.AccountID,
+		OwnerName:       account.OwnerName,
+		Currency:        account.Currency,
+		CreatedAtUnixMs: account.CreatedAt.UnixMilli(),
+	}, nil
+}
+
+func (s Server) ListAccounts(ctx context.Context, req *ledgerv1.ListAccountsRequest) (*ledgerv1.ListAccountsResponse, error) {
+	accounts, err := s.authorizer.Accounts(ctx, int(req.GetLimit()))
+	if err != nil {
+		return nil, status.Error(codes.Internal, "account lookup failed")
+	}
+	out := make([]*ledgerv1.Account, 0, len(accounts))
+	for _, account := range accounts {
+		out = append(out, &ledgerv1.Account{
+			AccountId:       account.AccountID,
+			OwnerName:       account.OwnerName,
+			Currency:        account.Currency,
+			CreatedAtUnixMs: account.CreatedAt.UnixMilli(),
+		})
+	}
+	return &ledgerv1.ListAccountsResponse{Accounts: out}, nil
+}
+
 func (s Server) GetAccountHistory(ctx context.Context, req *ledgerv1.GetAccountHistoryRequest) (*ledgerv1.GetAccountHistoryResponse, error) {
 	entries, err := s.authorizer.History(ctx, req.GetAccountId(), int(req.GetLimit()))
 	if err != nil {
@@ -80,6 +115,8 @@ func (s Server) ListReviews(ctx context.Context, req *ledgerv1.ListReviewsReques
 	for _, r := range reviews {
 		out = append(out, &ledgerv1.Review{
 			PaymentId:        r.PaymentID,
+			AccountId:        r.AccountID,
+			AccountName:      r.AccountName,
 			Status:           r.Status,
 			Report:           r.Report,
 			Recommendation:   r.Recommendation,

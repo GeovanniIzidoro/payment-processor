@@ -25,6 +25,13 @@ type ledgerStub struct {
 	authorizeError    error
 	authorizeRequest  *ledgerv1.AuthorizeRequest
 
+	accountsResponse      *ledgerv1.ListAccountsResponse
+	accountsError         error
+	accountsRequest       *ledgerv1.ListAccountsRequest
+	createAccountResponse *ledgerv1.Account
+	createAccountError    error
+	createAccountRequest  *ledgerv1.CreateAccountRequest
+
 	reviewsResponse *ledgerv1.ListReviewsResponse
 	reviewsError    error
 	reviewsRequest  *ledgerv1.ListReviewsRequest
@@ -41,6 +48,16 @@ type ledgerStub struct {
 func (s *ledgerStub) Authorize(_ context.Context, req *ledgerv1.AuthorizeRequest, _ ...grpc.CallOption) (*ledgerv1.AuthorizeResponse, error) {
 	s.authorizeRequest = req
 	return s.authorizeResponse, s.authorizeError
+}
+
+func (s *ledgerStub) ListAccounts(_ context.Context, req *ledgerv1.ListAccountsRequest, _ ...grpc.CallOption) (*ledgerv1.ListAccountsResponse, error) {
+	s.accountsRequest = req
+	return s.accountsResponse, s.accountsError
+}
+
+func (s *ledgerStub) CreateAccount(_ context.Context, req *ledgerv1.CreateAccountRequest, _ ...grpc.CallOption) (*ledgerv1.Account, error) {
+	s.createAccountRequest = req
+	return s.createAccountResponse, s.createAccountError
 }
 
 func (s *ledgerStub) GetAccountHistory(context.Context, *ledgerv1.GetAccountHistoryRequest, ...grpc.CallOption) (*ledgerv1.GetAccountHistoryResponse, error) {
@@ -365,7 +382,7 @@ func TestStreamAll(t *testing.T) {
 
 func TestListReviews(t *testing.T) {
 	ledger := &ledgerStub{reviewsResponse: &ledgerv1.ListReviewsResponse{Reviews: []*ledgerv1.Review{
-		{PaymentId: "p1", Status: "pending", Report: "report", Recommendation: "approve", Decision: "approved", DecidedBy: "operator", AmountCents: 500, Currency: "USD", MerchantCategory: "retail", RiskScore: 0.6, CreatedAtUnixMs: 100, UpdatedAtUnixMs: 200},
+		{PaymentId: "p1", AccountId: "c0f4b69f-ffb7-4bce-b4d2-cf4522b67ac6", AccountName: "Primary account", Status: "pending", Report: "report", Recommendation: "approve", Decision: "approved", DecidedBy: "operator", AmountCents: 500, Currency: "USD", MerchantCategory: "retail", RiskScore: 0.6, CreatedAtUnixMs: 100, UpdatedAtUnixMs: 200},
 	}}}
 	h := newTestHandler(ledger, &streamStub{})
 	rec := httptest.NewRecorder()
@@ -374,8 +391,38 @@ func TestListReviews(t *testing.T) {
 		t.Fatalf("status/request = %d/%+v", rec.Code, ledger.reviewsRequest)
 	}
 	body := decodeBody[map[string][]map[string]any](t, rec)
-	if len(body["reviews"]) != 1 || body["reviews"][0]["payment_id"] != "p1" {
+	if len(body["reviews"]) != 1 || body["reviews"][0]["payment_id"] != "p1" || body["reviews"][0]["account_id"] != "c0f4b69f-ffb7-4bce-b4d2-cf4522b67ac6" || body["reviews"][0]["account_name"] != "Primary account" {
 		t.Fatalf("unexpected reviews response: %+v", body)
+	}
+}
+
+func TestAccounts(t *testing.T) {
+	createdAt := time.UnixMilli(1700000000000).UTC()
+	account := &ledgerv1.Account{AccountId: "c0f4b69f-ffb7-4bce-b4d2-cf4522b67ac6", OwnerName: "Primary account", Currency: "BRL", CreatedAtUnixMs: createdAt.UnixMilli()}
+	ledger := &ledgerStub{
+		accountsResponse:      &ledgerv1.ListAccountsResponse{Accounts: []*ledgerv1.Account{account}},
+		createAccountResponse: account,
+	}
+	h := newTestHandler(ledger, &streamStub{})
+
+	listRecorder := httptest.NewRecorder()
+	h.listAccounts(listRecorder, request(http.MethodGet, "/accounts?limit=200", ""))
+	if listRecorder.Code != http.StatusOK || ledger.accountsRequest.GetLimit() != 100 {
+		t.Fatalf("list status/limit = %d/%d", listRecorder.Code, ledger.accountsRequest.GetLimit())
+	}
+	listBody := decodeBody[map[string][]map[string]any](t, listRecorder)
+	if listBody["accounts"][0]["account_id"] != account.GetAccountId() || listBody["accounts"][0]["owner_name"] != account.GetOwnerName() {
+		t.Fatalf("unexpected list response: %+v", listBody)
+	}
+
+	createRecorder := httptest.NewRecorder()
+	h.createAccount(createRecorder, request(http.MethodPost, "/accounts", `{"owner_name":"Primary account","currency":"BRL"}`))
+	if createRecorder.Code != http.StatusCreated || ledger.createAccountRequest.GetOwnerName() != account.GetOwnerName() || ledger.createAccountRequest.GetCurrency() != account.GetCurrency() {
+		t.Fatalf("create status/request = %d/%+v", createRecorder.Code, ledger.createAccountRequest)
+	}
+	createBody := decodeBody[map[string]any](t, createRecorder)
+	if createBody["account_id"] != account.GetAccountId() || createBody["owner_name"] != account.GetOwnerName() {
+		t.Fatalf("unexpected create response: %+v", createBody)
 	}
 }
 

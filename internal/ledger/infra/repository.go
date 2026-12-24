@@ -208,13 +208,56 @@ func (r *Repository) AccountHistory(ctx context.Context, accountID string, limit
 	return entries, nil
 }
 
+func (r *Repository) CreateAccount(ctx context.Context, ownerName, currency string) (usecase.AccountEntry, error) {
+	var account usecase.AccountEntry
+	err := r.pool.QueryRow(ctx,
+		`INSERT INTO accounts (owner_name, currency)
+		VALUES ($1, $2)
+		RETURNING id::text, owner_name, currency, created_at`,
+		ownerName, currency,
+	).Scan(&account.AccountID, &account.OwnerName, &account.Currency, &account.CreatedAt)
+	if err != nil {
+		return usecase.AccountEntry{}, fmt.Errorf("create account: %w", err)
+	}
+	return account, nil
+}
+
+func (r *Repository) ListAccounts(ctx context.Context, limit int) ([]usecase.AccountEntry, error) {
+	rows, err := r.pool.Query(ctx,
+		`SELECT id::text, owner_name, currency, created_at
+		FROM accounts
+		WHERE id <> $1
+		ORDER BY created_at DESC, id DESC
+		LIMIT $2`,
+		domain.MerchantSettlementAccount, limit,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list accounts: %w", err)
+	}
+	defer rows.Close()
+
+	accounts := make([]usecase.AccountEntry, 0)
+	for rows.Next() {
+		var account usecase.AccountEntry
+		if err := rows.Scan(&account.AccountID, &account.OwnerName, &account.Currency, &account.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan account: %w", err)
+		}
+		accounts = append(accounts, account)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read accounts: %w", err)
+	}
+	return accounts, nil
+}
+
 func (r *Repository) ListReviews(ctx context.Context, status string, limit int) ([]usecase.ReviewEntry, error) {
 	rows, err := r.pool.Query(ctx,
 		`SELECT rv.payment_id, rv.status, rv.report, rv.recommendation, rv.decision,
-			rv.decided_by, p.account_id, p.amount_cents, p.currency,
+			rv.decided_by, p.account_id, a.owner_name, p.amount_cents, p.currency,
 			p.merchant_category, p.risk_score, rv.created_at, rv.updated_at
 		FROM reviews rv
 		JOIN payments p ON p.id = rv.payment_id
+		JOIN accounts a ON a.id = p.account_id
 		WHERE $1 = '' OR rv.status = $1
 		ORDER BY rv.created_at DESC
 		LIMIT $2`,
@@ -229,7 +272,7 @@ func (r *Repository) ListReviews(ctx context.Context, status string, limit int) 
 		var review usecase.ReviewEntry
 		if err := rows.Scan(
 			&review.PaymentID, &review.Status, &review.Report, &review.Recommendation,
-			&review.Decision, &review.DecideBy, &review.AccountID, &review.AmountCents,
+			&review.Decision, &review.DecideBy, &review.AccountID, &review.AccountName, &review.AmountCents,
 			&review.Currency, &review.MerchantCategory, &review.RiskScore,
 			&review.CreatedAt, &review.UpdatedAt,
 		); err != nil {

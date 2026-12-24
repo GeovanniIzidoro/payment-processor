@@ -279,6 +279,16 @@ td small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px
 .empty-icon .icon { width: 19px; height: 19px; }
 .empty-state strong { color: var(--ink); font-size: 14px; }
 .empty-state p { max-width: 300px; margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.accounts-panel { overflow: hidden; }
+.accounts-table { min-width: 680px; }
+.accounts-table th, .accounts-table td { padding: 13px 18px; }
+.accounts-table td { color: var(--text-secondary); font-size: 12px; }
+.accounts-table .account-owner-cell { color: var(--ink); font-weight: 600; }
+.account-id-value { color: var(--text-secondary); font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.review-account-cell { max-width: 210px; }
+.review-account-cell span, .review-account-cell small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-account-cell span { color: var(--ink); font-weight: 600; }
+.review-account-cell small { margin-top: 3px; color: var(--muted); font-size: 10px; }
 .footer { display: flex; justify-content: space-between; padding: 16px 42px 20px; color: var(--muted); font-size: 11px; }
 .footer > span:first-child { font-weight: 700; letter-spacing: .6px; }
 .footer > span:last-child { display: flex; align-items: center; gap: 7px; }
@@ -306,6 +316,19 @@ td small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px
 .field-hint { font-size: 11px; font-weight: 400; color: var(--muted); line-height: 1.45; }
 .account-id-guidance { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
 .account-character-count { color: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 600; line-height: 1.45; white-space: nowrap; }
+.account-chooser { display: grid; gap: 8px; }
+.account-chooser-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-secondary); font-size: 11px; }
+.account-choice-list { display: flex; flex-wrap: wrap; gap: 7px; max-height: 94px; overflow-y: auto; }
+.account-choice { display: flex; align-items: center; gap: 7px; max-width: 100%; padding: 6px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--text-secondary); background: var(--surface-muted); font-size: 11px; }
+.account-choice > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-choice small { flex: 0 0 auto; color: var(--muted); font-size: 10px; }
+.account-choice:hover, .account-choice.selected { border-color: var(--brand); color: var(--brand); background: var(--brand-soft); }
+.account-chooser-empty { color: var(--muted); font-size: 11px; line-height: 1.45; }
+.account-form-modal { width: min(100%, 460px); }
+.account-form-grid { margin-top: 18px; }
+.account-modal-footer { align-items: flex-end; }
+.account-modal-buttons { display: flex; gap: 8px; }
+.account-modal-footer > span { max-width: 190px; line-height: 1.4; }
 .field-warn { font-size: 11px; font-weight: 500; color: var(--warning); background: var(--warning-soft); padding: 6px 9px; border-radius: 6px; line-height: 1.4; }
 .form-error { margin-top: 14px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line)); border-radius: 8px; color: var(--danger); background: var(--danger-soft); font-size: 12px; line-height: 1.45; }
 .modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line-soft); }
@@ -407,6 +430,8 @@ td small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px
   .page-heading { align-items: flex-start; flex-direction: column; gap: 13px; margin-bottom: 18px; }
   .page-heading h1 { font-size: 24px; }
   .page-heading .button { width: 100%; }
+  .account-modal-footer { align-items: stretch; flex-direction: column; }
+  .account-modal-buttons { justify-content: flex-end; }
   .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .stat-card { min-height: 98px; padding: 12px; }
   .stat-value { font-size: 22px; }

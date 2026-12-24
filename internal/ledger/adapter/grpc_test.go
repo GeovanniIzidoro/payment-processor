@@ -32,6 +32,11 @@ type repoStub struct {
 	recentRows []usecase.PaymentEntry
 	recentErr  error
 
+	createdAccount   usecase.AccountEntry
+	createAccountErr error
+	accountRows      []usecase.AccountEntry
+	accountsErr      error
+
 	reviewCase    usecase.ReviewCase
 	reviewFound   bool
 	reviewCaseErr error
@@ -57,6 +62,14 @@ func (r *repoStub) ListReviews(_ context.Context, _ string, _ int) ([]usecase.Re
 
 func (r *repoStub) RecentPayments(_ context.Context, _ int) ([]usecase.PaymentEntry, error) {
 	return r.recentRows, r.recentErr
+}
+
+func (r *repoStub) CreateAccount(_ context.Context, _, _ string) (usecase.AccountEntry, error) {
+	return r.createdAccount, r.createAccountErr
+}
+
+func (r *repoStub) ListAccounts(_ context.Context, _ int) ([]usecase.AccountEntry, error) {
+	return r.accountRows, r.accountsErr
 }
 
 func (r *repoStub) ReviewCase(_ context.Context, _ string) (usecase.ReviewCase, bool, error) {
@@ -282,6 +295,30 @@ func TestServerGetAccountHistory(t *testing.T) {
 	})
 }
 
+func TestServerAccounts(t *testing.T) {
+	created := time.UnixMilli(1700000000000).UTC()
+	account := usecase.AccountEntry{AccountID: "c0f4b69f-ffb7-4bce-b4d2-cf4522b67ac6", OwnerName: "Primary account", Currency: "BRL", CreatedAt: created}
+	srv := newTestServer(&repoStub{createdAccount: account, accountRows: []usecase.AccountEntry{account}}, &fraudStub{}, &processorStub{})
+
+	createdAccount, err := srv.CreateAccount(context.Background(), &ledgerv1.CreateAccountRequest{OwnerName: "Primary account", Currency: "BRL"})
+	if err != nil || createdAccount.GetAccountId() != account.AccountID || createdAccount.GetOwnerName() != account.OwnerName || createdAccount.GetCurrency() != account.Currency || createdAccount.GetCreatedAtUnixMs() != created.UnixMilli() {
+		t.Fatalf("CreateAccount() = %+v, error = %v", createdAccount, err)
+	}
+
+	accounts, err := srv.ListAccounts(context.Background(), &ledgerv1.ListAccountsRequest{Limit: 25})
+	if err != nil || len(accounts.GetAccounts()) != 1 || accounts.GetAccounts()[0].GetAccountId() != account.AccountID {
+		t.Fatalf("ListAccounts() = %+v, error = %v", accounts, err)
+	}
+}
+
+func TestServerCreateAccountValidation(t *testing.T) {
+	srv := newTestServer(&repoStub{}, &fraudStub{}, &processorStub{})
+	_, err := srv.CreateAccount(context.Background(), &ledgerv1.CreateAccountRequest{OwnerName: "", Currency: "BRL"})
+	if status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("CreateAccount() code = %v, want InvalidArgument", status.Code(err))
+	}
+}
+
 func TestServerListReviews(t *testing.T) {
 	created := time.UnixMilli(1700000001000).UTC()
 	updated := time.UnixMilli(1700000002000).UTC()
@@ -291,6 +328,8 @@ func TestServerListReviews(t *testing.T) {
 			reviewRows: []usecase.ReviewEntry{
 				{
 					PaymentID:        "pay-1",
+					AccountID:        "c0f4b69f-ffb7-4bce-b4d2-cf4522b67ac6",
+					AccountName:      "Primary account",
 					Status:           "resolved",
 					Report:           "looks safe",
 					Recommendation:   "approve",
@@ -313,7 +352,7 @@ func TestServerListReviews(t *testing.T) {
 			t.Fatalf("reviews len = %d, want 1", len(resp.GetReviews()))
 		}
 		rv := resp.GetReviews()[0]
-		if rv.GetPaymentId() != "pay-1" || rv.GetStatus() != "resolved" || rv.GetReport() != "looks safe" ||
+		if rv.GetPaymentId() != "pay-1" || rv.GetAccountId() != "c0f4b69f-ffb7-4bce-b4d2-cf4522b67ac6" || rv.GetAccountName() != "Primary account" || rv.GetStatus() != "resolved" || rv.GetReport() != "looks safe" ||
 			rv.GetRecommendation() != "approve" || rv.GetDecision() != "approved" || rv.GetDecidedBy() != "alice" ||
 			rv.GetAmountCents() != 9900 || rv.GetCurrency() != "USD" || rv.GetMerchantCategory() != "electronics" ||
 			rv.GetCreatedAtUnixMs() != created.UnixMilli() || rv.GetUpdatedAtUnixMs() != updated.UnixMilli() {

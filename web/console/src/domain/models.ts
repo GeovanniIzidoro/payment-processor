@@ -18,6 +18,18 @@ export interface PaymentRequest {
   merchant_category: string
 }
 
+export interface LedgerAccount {
+  account_id: string
+  owner_name: string
+  currency: string
+  created_at_unix_ms: number
+}
+
+export interface CreateAccountRequest {
+  owner_name: string
+  currency: string
+}
+
 export interface PaymentResult {
   payment_id: string
   status: string
@@ -28,6 +40,7 @@ export interface PaymentResult {
 
 export interface Review {
   payment_id: string
+  account_name?: string
   status: string
   report: string
   recommendation: string

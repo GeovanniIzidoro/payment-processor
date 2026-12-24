@@ -39,12 +39,14 @@
     "label": "Navegação principal",
     "overview": "Visão geral",
     "payments": "Pagamentos",
-    "reviews": "Fila de análise"
+    "reviews": "Fila de análise",
+    "accounts": "Contas"
   },
   "sections": {
     "overview": "Visão geral",
     "payments": "Pagamentos",
-    "reviews": "Fila de análise"
+    "reviews": "Fila de análise",
+    "accounts": "Contas"
   },
   "theme": {
     "useLight": "Usar tema claro",
@@ -154,7 +156,29 @@
     "overviewDescription": "Acompanhe pagamentos e decisões de risco em um só lugar.",
     "paymentsDescription": "Monitore as decisões de autorização do fluxo de pagamentos.",
     "reviewsDescription": "Investigue os casos e tome a decisão final.",
+    "accountsDescription": "Cadastre contas no Ledger e use-as em pagamentos de teste.",
     "newPayment": "Novo pagamento de teste"
+  },
+  "accounts": {
+    "title": "Contas cadastradas",
+    "subtitle": "Contas persistidas no Ledger e disponíveis para pagamentos.",
+    "new": "Nova conta",
+    "loading": "Carregando contas…",
+    "emptyTitle": "Nenhuma conta cadastrada",
+    "emptyDescription": "Cadastre uma conta para vinculá-la a pagamentos de teste.",
+    "eyebrow": "CONTA DO LEDGER",
+    "formDescription": "A conta será salva no banco de dados e receberá um ID automaticamente.",
+    "owner": "Nome da conta",
+    "ownerPlaceholder": "Ex.: Conta principal",
+    "ownerHint": "{{count}}/120 caracteres",
+    "currency": "Moeda da conta",
+    "id": "ID da conta",
+    "created": "Criada em",
+    "idGenerated": "O ID UUID será gerado pelo Ledger.",
+    "save": "Cadastrar conta",
+    "createdMessage": "Conta “{{name}}” cadastrada.",
+    "invalidName": "Informe um nome de até 120 caracteres.",
+    "createFailed": "Não foi possível cadastrar a conta. Tente novamente."
   },
   "stats": {
     "label": "Resumo de pagamentos",
@@ -292,6 +316,9 @@
     "accountFormatHint": "Exemplo: 123e4567-e89b-12d3-a456-426614174000 (grupos 8-4-4-4-12; hífen entre os grupos).",
     "accountCharacterCount": "{{count}}/36 caracteres (32 hexadecimais + 4 hífens)",
     "accountPlaceholder": "Ex.: 123e4567-e89b-12d3-a456-426614174000",
+    "registeredAccounts": "Contas cadastradas",
+    "manageAccounts": "Cadastrar conta",
+    "noRegisteredAccounts": "Nenhuma conta cadastrada ainda. Você pode informar um UUID manualmente ou cadastrar uma conta.",
     "invalidUuid": "Informe um UUID no formato padrão.",
     "cardFingerprint": "Identificador do cartão",
     "amount": "Valor",

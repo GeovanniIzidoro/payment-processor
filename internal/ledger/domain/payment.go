@@ -22,6 +22,7 @@ var (
 	ErrInvalidAmount         = errors.New("ledger: amount must be positive")
 	ErrMissingAccount        = errors.New("ledger: account id is required")
 	ErrInvalidAccountID      = errors.New("ledger: account id must be a valid UUID")
+	ErrInvalidAccountName    = errors.New("ledger: account name is required and must be at most 120 characters")
 	ErrInvalidCurrency       = errors.New("ledger: currency must be a 3-letter ISO code")
 	ErrMissingIdempotencyKey = errors.New("ledger: idempotency key is required")
 	ErrIdempotencyConflict   = errors.New("ledger: idempotency key reused with different request")

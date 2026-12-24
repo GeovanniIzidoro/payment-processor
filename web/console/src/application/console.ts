@@ -1,4 +1,4 @@
-import type { Payment, PaymentRequest, PaymentResult, Review, ReviewDecision, ReviewProgress } from '../domain/models'
+import type { CreateAccountRequest, LedgerAccount, Payment, PaymentRequest, PaymentResult, Review, ReviewDecision, ReviewProgress } from '../domain/models'
 
 export type ConnectionState = 'connecting' | 'connected' | 'disconnected'
 
@@ -9,6 +9,8 @@ export type GatewayEvent =
 
 export interface PaymentGatewayPort {
   health(): Promise<void>
+  listAccounts(): Promise<LedgerAccount[]>
+  createAccount(request: CreateAccountRequest): Promise<LedgerAccount>
   recentPayments(): Promise<Payment[]>
   listReviews(): Promise<Review[]>
   createPayment(request: PaymentRequest, idempotencyKey: string): Promise<PaymentResult>
@@ -26,6 +28,14 @@ export class PaymentConsole {
 
   health() {
     return this.gateway.health()
+  }
+
+  listAccounts() {
+    return this.gateway.listAccounts()
+  }
+
+  createAccount(request: CreateAccountRequest) {
+    return this.gateway.createAccount(request)
   }
 
   recentPayments() {

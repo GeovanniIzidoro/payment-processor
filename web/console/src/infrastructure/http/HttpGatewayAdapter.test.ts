@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { HttpGatewayAdapter } from './HttpGatewayAdapter'
-import type { PaymentRequest } from '../../domain/models'
+import type { CreateAccountRequest, PaymentRequest } from '../../domain/models'
 
 const payment: PaymentRequest = {
   account_id: 'account-1',
@@ -11,6 +11,37 @@ const payment: PaymentRequest = {
 }
 
 describe('HttpGatewayAdapter', () => {
+  it('lists registered ledger accounts', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ accounts: [{
+      account_id: 'c0f4b69f-ffb7-4bce-b4d2-cf4522b67ac6',
+      owner_name: 'Primary account',
+      currency: 'BRL',
+      created_at_unix_ms: 1700000000000,
+    }] }), { status: 200 }))
+    const adapter = new HttpGatewayAdapter(fetcher)
+
+    await expect(adapter.listAccounts()).resolves.toMatchObject([{ owner_name: 'Primary account', currency: 'BRL' }])
+    expect(fetcher).toHaveBeenCalledWith('/v1/accounts?limit=100', { credentials: 'same-origin' })
+  })
+
+  it('creates an account through the Gateway', async () => {
+    const input: CreateAccountRequest = { owner_name: 'Primary account', currency: 'BRL' }
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      account_id: 'c0f4b69f-ffb7-4bce-b4d2-cf4522b67ac6',
+      ...input,
+      created_at_unix_ms: 1700000000000,
+    }), { status: 201 }))
+    const adapter = new HttpGatewayAdapter(fetcher)
+
+    await expect(adapter.createAccount(input)).resolves.toMatchObject({ account_id: 'c0f4b69f-ffb7-4bce-b4d2-cf4522b67ac6' })
+    expect(fetcher).toHaveBeenCalledWith('/v1/accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+      credentials: 'same-origin',
+    })
+  })
+
   it('sends payment requests with the required idempotency header', async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       payment_id: 'payment-1',

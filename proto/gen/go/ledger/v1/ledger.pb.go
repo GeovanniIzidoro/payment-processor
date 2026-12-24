@@ -179,6 +179,8 @@ type Review struct {
 	Recommendation   string                 `protobuf:"bytes,10,opt,name=recommendation,proto3" json:"recommendation,omitempty"`
 	Decision         string                 `protobuf:"bytes,11,opt,name=decision,proto3" json:"decision,omitempty"`
 	DecidedBy        string                 `protobuf:"bytes,12,opt,name=decided_by,json=decidedBy,proto3" json:"decided_by,omitempty"`
+	AccountId        string                 `protobuf:"bytes,13,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	AccountName      string                 `protobuf:"bytes,14,opt,name=account_name,json=accountName,proto3" json:"account_name,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -297,6 +299,228 @@ func (x *Review) GetDecidedBy() string {
 	return ""
 }
 
+func (x *Review) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *Review) GetAccountName() string {
+	if x != nil {
+		return x.AccountName
+	}
+	return ""
+}
+
+type Account struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	AccountId       string                 `protobuf:"bytes,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	OwnerName       string                 `protobuf:"bytes,2,opt,name=owner_name,json=ownerName,proto3" json:"owner_name,omitempty"`
+	Currency        string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	CreatedAtUnixMs int64                  `protobuf:"varint,4,opt,name=created_at_unix_ms,json=createdAtUnixMs,proto3" json:"created_at_unix_ms,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *Account) Reset() {
+	*x = Account{}
+	mi := &file_ledger_v1_ledger_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Account) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Account) ProtoMessage() {}
+
+func (x *Account) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_ledger_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Account.ProtoReflect.Descriptor instead.
+func (*Account) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *Account) GetAccountId() string {
+	if x != nil {
+		return x.AccountId
+	}
+	return ""
+}
+
+func (x *Account) GetOwnerName() string {
+	if x != nil {
+		return x.OwnerName
+	}
+	return ""
+}
+
+func (x *Account) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *Account) GetCreatedAtUnixMs() int64 {
+	if x != nil {
+		return x.CreatedAtUnixMs
+	}
+	return 0
+}
+
+type CreateAccountRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OwnerName     string                 `protobuf:"bytes,1,opt,name=owner_name,json=ownerName,proto3" json:"owner_name,omitempty"`
+	Currency      string                 `protobuf:"bytes,2,opt,name=currency,proto3" json:"currency,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateAccountRequest) Reset() {
+	*x = CreateAccountRequest{}
+	mi := &file_ledger_v1_ledger_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateAccountRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateAccountRequest) ProtoMessage() {}
+
+func (x *CreateAccountRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_ledger_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateAccountRequest.ProtoReflect.Descriptor instead.
+func (*CreateAccountRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *CreateAccountRequest) GetOwnerName() string {
+	if x != nil {
+		return x.OwnerName
+	}
+	return ""
+}
+
+func (x *CreateAccountRequest) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+type ListAccountsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Limit         int32                  `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAccountsRequest) Reset() {
+	*x = ListAccountsRequest{}
+	mi := &file_ledger_v1_ledger_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAccountsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAccountsRequest) ProtoMessage() {}
+
+func (x *ListAccountsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_ledger_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAccountsRequest.ProtoReflect.Descriptor instead.
+func (*ListAccountsRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ListAccountsRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type ListAccountsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Accounts      []*Account             `protobuf:"bytes,1,rep,name=accounts,proto3" json:"accounts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAccountsResponse) Reset() {
+	*x = ListAccountsResponse{}
+	mi := &file_ledger_v1_ledger_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAccountsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAccountsResponse) ProtoMessage() {}
+
+func (x *ListAccountsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_v1_ledger_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAccountsResponse.ProtoReflect.Descriptor instead.
+func (*ListAccountsResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ListAccountsResponse) GetAccounts() []*Account {
+	if x != nil {
+		return x.Accounts
+	}
+	return nil
+}
+
 type DecideReviewResponse struct {
 	state                  protoimpl.MessageState `protogen:"open.v1"`
 	PaymentId              string                 `protobuf:"bytes,1,opt,name=payment_id,json=paymentId,proto3" json:"payment_id,omitempty"`
@@ -308,7 +532,7 @@ type DecideReviewResponse struct {
 
 func (x *DecideReviewResponse) Reset() {
 	*x = DecideReviewResponse{}
-	mi := &file_ledger_v1_ledger_proto_msgTypes[2]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -320,7 +544,7 @@ func (x *DecideReviewResponse) String() string {
 func (*DecideReviewResponse) ProtoMessage() {}
 
 func (x *DecideReviewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_v1_ledger_proto_msgTypes[2]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -333,7 +557,7 @@ func (x *DecideReviewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DecideReviewResponse.ProtoReflect.Descriptor instead.
 func (*DecideReviewResponse) Descriptor() ([]byte, []int) {
-	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{2}
+	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *DecideReviewResponse) GetPaymentId() string {
@@ -372,7 +596,7 @@ type AuthorizeResponse struct {
 
 func (x *AuthorizeResponse) Reset() {
 	*x = AuthorizeResponse{}
-	mi := &file_ledger_v1_ledger_proto_msgTypes[3]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -384,7 +608,7 @@ func (x *AuthorizeResponse) String() string {
 func (*AuthorizeResponse) ProtoMessage() {}
 
 func (x *AuthorizeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_v1_ledger_proto_msgTypes[3]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -397,7 +621,7 @@ func (x *AuthorizeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizeResponse.ProtoReflect.Descriptor instead.
 func (*AuthorizeResponse) Descriptor() ([]byte, []int) {
-	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{3}
+	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *AuthorizeResponse) GetPaymentId() string {
@@ -445,7 +669,7 @@ type GetAccountHistoryRequest struct {
 
 func (x *GetAccountHistoryRequest) Reset() {
 	*x = GetAccountHistoryRequest{}
-	mi := &file_ledger_v1_ledger_proto_msgTypes[4]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -457,7 +681,7 @@ func (x *GetAccountHistoryRequest) String() string {
 func (*GetAccountHistoryRequest) ProtoMessage() {}
 
 func (x *GetAccountHistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_v1_ledger_proto_msgTypes[4]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -470,7 +694,7 @@ func (x *GetAccountHistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAccountHistoryRequest.ProtoReflect.Descriptor instead.
 func (*GetAccountHistoryRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{4}
+	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetAccountHistoryRequest) GetAccountId() string {
@@ -502,7 +726,7 @@ type HistoryEntry struct {
 
 func (x *HistoryEntry) Reset() {
 	*x = HistoryEntry{}
-	mi := &file_ledger_v1_ledger_proto_msgTypes[5]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -514,7 +738,7 @@ func (x *HistoryEntry) String() string {
 func (*HistoryEntry) ProtoMessage() {}
 
 func (x *HistoryEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_v1_ledger_proto_msgTypes[5]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -527,7 +751,7 @@ func (x *HistoryEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistoryEntry.ProtoReflect.Descriptor instead.
 func (*HistoryEntry) Descriptor() ([]byte, []int) {
-	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{5}
+	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *HistoryEntry) GetPaymentId() string {
@@ -588,7 +812,7 @@ type GetAccountHistoryResponse struct {
 
 func (x *GetAccountHistoryResponse) Reset() {
 	*x = GetAccountHistoryResponse{}
-	mi := &file_ledger_v1_ledger_proto_msgTypes[6]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -600,7 +824,7 @@ func (x *GetAccountHistoryResponse) String() string {
 func (*GetAccountHistoryResponse) ProtoMessage() {}
 
 func (x *GetAccountHistoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_v1_ledger_proto_msgTypes[6]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -613,7 +837,7 @@ func (x *GetAccountHistoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAccountHistoryResponse.ProtoReflect.Descriptor instead.
 func (*GetAccountHistoryResponse) Descriptor() ([]byte, []int) {
-	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{6}
+	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetAccountHistoryResponse) GetEntries() []*HistoryEntry {
@@ -634,7 +858,7 @@ type ListReviewsRequest struct {
 
 func (x *ListReviewsRequest) Reset() {
 	*x = ListReviewsRequest{}
-	mi := &file_ledger_v1_ledger_proto_msgTypes[7]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -646,7 +870,7 @@ func (x *ListReviewsRequest) String() string {
 func (*ListReviewsRequest) ProtoMessage() {}
 
 func (x *ListReviewsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_v1_ledger_proto_msgTypes[7]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -659,7 +883,7 @@ func (x *ListReviewsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReviewsRequest.ProtoReflect.Descriptor instead.
 func (*ListReviewsRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{7}
+	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListReviewsRequest) GetStatus() string {
@@ -685,7 +909,7 @@ type ListReviewsResponse struct {
 
 func (x *ListReviewsResponse) Reset() {
 	*x = ListReviewsResponse{}
-	mi := &file_ledger_v1_ledger_proto_msgTypes[8]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -697,7 +921,7 @@ func (x *ListReviewsResponse) String() string {
 func (*ListReviewsResponse) ProtoMessage() {}
 
 func (x *ListReviewsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_v1_ledger_proto_msgTypes[8]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -710,7 +934,7 @@ func (x *ListReviewsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReviewsResponse.ProtoReflect.Descriptor instead.
 func (*ListReviewsResponse) Descriptor() ([]byte, []int) {
-	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{8}
+	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListReviewsResponse) GetReviews() []*Review {
@@ -731,7 +955,7 @@ type DecideReviewRequest struct {
 
 func (x *DecideReviewRequest) Reset() {
 	*x = DecideReviewRequest{}
-	mi := &file_ledger_v1_ledger_proto_msgTypes[9]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -743,7 +967,7 @@ func (x *DecideReviewRequest) String() string {
 func (*DecideReviewRequest) ProtoMessage() {}
 
 func (x *DecideReviewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_v1_ledger_proto_msgTypes[9]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -756,7 +980,7 @@ func (x *DecideReviewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DecideReviewRequest.ProtoReflect.Descriptor instead.
 func (*DecideReviewRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{9}
+	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DecideReviewRequest) GetPaymentId() string {
@@ -789,7 +1013,7 @@ type GetRecentPaymentsRequest struct {
 
 func (x *GetRecentPaymentsRequest) Reset() {
 	*x = GetRecentPaymentsRequest{}
-	mi := &file_ledger_v1_ledger_proto_msgTypes[10]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -801,7 +1025,7 @@ func (x *GetRecentPaymentsRequest) String() string {
 func (*GetRecentPaymentsRequest) ProtoMessage() {}
 
 func (x *GetRecentPaymentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_v1_ledger_proto_msgTypes[10]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -814,7 +1038,7 @@ func (x *GetRecentPaymentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRecentPaymentsRequest.ProtoReflect.Descriptor instead.
 func (*GetRecentPaymentsRequest) Descriptor() ([]byte, []int) {
-	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{10}
+	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetRecentPaymentsRequest) GetLimit() int32 {
@@ -841,7 +1065,7 @@ type RecentPayment struct {
 
 func (x *RecentPayment) Reset() {
 	*x = RecentPayment{}
-	mi := &file_ledger_v1_ledger_proto_msgTypes[11]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -853,7 +1077,7 @@ func (x *RecentPayment) String() string {
 func (*RecentPayment) ProtoMessage() {}
 
 func (x *RecentPayment) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_v1_ledger_proto_msgTypes[11]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -866,7 +1090,7 @@ func (x *RecentPayment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecentPayment.ProtoReflect.Descriptor instead.
 func (*RecentPayment) Descriptor() ([]byte, []int) {
-	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{11}
+	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RecentPayment) GetPaymentId() string {
@@ -941,7 +1165,7 @@ type GetRecentPaymentsResponse struct {
 
 func (x *GetRecentPaymentsResponse) Reset() {
 	*x = GetRecentPaymentsResponse{}
-	mi := &file_ledger_v1_ledger_proto_msgTypes[12]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -953,7 +1177,7 @@ func (x *GetRecentPaymentsResponse) String() string {
 func (*GetRecentPaymentsResponse) ProtoMessage() {}
 
 func (x *GetRecentPaymentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ledger_v1_ledger_proto_msgTypes[12]
+	mi := &file_ledger_v1_ledger_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -966,7 +1190,7 @@ func (x *GetRecentPaymentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRecentPaymentsResponse.ProtoReflect.Descriptor instead.
 func (*GetRecentPaymentsResponse) Descriptor() ([]byte, []int) {
-	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{12}
+	return file_ledger_v1_ledger_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetRecentPaymentsResponse) GetPayments() []*RecentPayment {
@@ -989,7 +1213,7 @@ const file_ledger_v1_ledger_proto_rawDesc = "" +
 	"\famount_cents\x18\x04 \x01(\x03R\vamountCents\x12\x1a\n" +
 	"\bcurrency\x18\x05 \x01(\tR\bcurrency\x12\x1b\n" +
 	"\tclient_ip\x18\x06 \x01(\tR\bclientIp\x12+\n" +
-	"\x11merchant_category\x18\a \x01(\tR\x10merchantCategory\"\x9f\x03\n" +
+	"\x11merchant_category\x18\a \x01(\tR\x10merchantCategory\"\xe1\x03\n" +
 	"\x06Review\x12\x1d\n" +
 	"\n" +
 	"payment_id\x18\x01 \x01(\tR\tpaymentId\x12\x16\n" +
@@ -1006,7 +1230,25 @@ const file_ledger_v1_ledger_proto_rawDesc = "" +
 	" \x01(\tR\x0erecommendation\x12\x1a\n" +
 	"\bdecision\x18\v \x01(\tR\bdecision\x12\x1d\n" +
 	"\n" +
-	"decided_by\x18\f \x01(\tR\tdecidedBy\"\x86\x01\n" +
+	"decided_by\x18\f \x01(\tR\tdecidedBy\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\r \x01(\tR\taccountId\x12!\n" +
+	"\faccount_name\x18\x0e \x01(\tR\vaccountName\"\x90\x01\n" +
+	"\aAccount\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\tR\taccountId\x12\x1d\n" +
+	"\n" +
+	"owner_name\x18\x02 \x01(\tR\townerName\x12\x1a\n" +
+	"\bcurrency\x18\x03 \x01(\tR\bcurrency\x12+\n" +
+	"\x12created_at_unix_ms\x18\x04 \x01(\x03R\x0fcreatedAtUnixMs\"Q\n" +
+	"\x14CreateAccountRequest\x12\x1d\n" +
+	"\n" +
+	"owner_name\x18\x01 \x01(\tR\townerName\x12\x1a\n" +
+	"\bcurrency\x18\x02 \x01(\tR\bcurrency\"+\n" +
+	"\x13ListAccountsRequest\x12\x14\n" +
+	"\x05limit\x18\x01 \x01(\x05R\x05limit\"F\n" +
+	"\x14ListAccountsResponse\x12.\n" +
+	"\baccounts\x18\x01 \x03(\v2\x12.ledger.v1.AccountR\baccounts\"\x86\x01\n" +
 	"\x14DecideReviewResponse\x12\x1d\n" +
 	"\n" +
 	"payment_id\x18\x01 \x01(\tR\tpaymentId\x12\x16\n" +
@@ -1066,9 +1308,11 @@ const file_ledger_v1_ledger_proto_rawDesc = "" +
 	"\x1aPAYMENT_STATUS_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17PAYMENT_STATUS_APPROVED\x10\x01\x12\x19\n" +
 	"\x15PAYMENT_STATUS_DENIED\x10\x02\x12 \n" +
-	"\x1cPAYMENT_STATUS_MANUAL_REVIEW\x10\x032\xb6\x03\n" +
+	"\x1cPAYMENT_STATUS_MANUAL_REVIEW\x10\x032\xcd\x04\n" +
 	"\rLedgerService\x12F\n" +
-	"\tAuthorize\x12\x1b.ledger.v1.AuthorizeRequest\x1a\x1c.ledger.v1.AuthorizeResponse\x12^\n" +
+	"\tAuthorize\x12\x1b.ledger.v1.AuthorizeRequest\x1a\x1c.ledger.v1.AuthorizeResponse\x12D\n" +
+	"\rCreateAccount\x12\x1f.ledger.v1.CreateAccountRequest\x1a\x12.ledger.v1.Account\x12O\n" +
+	"\fListAccounts\x12\x1e.ledger.v1.ListAccountsRequest\x1a\x1f.ledger.v1.ListAccountsResponse\x12^\n" +
 	"\x11GetAccountHistory\x12#.ledger.v1.GetAccountHistoryRequest\x1a$.ledger.v1.GetAccountHistoryResponse\x12L\n" +
 	"\vListReviews\x12\x1d.ledger.v1.ListReviewsRequest\x1a\x1e.ledger.v1.ListReviewsResponse\x12O\n" +
 	"\fDecideReview\x12\x1e.ledger.v1.DecideReviewRequest\x1a\x1f.ledger.v1.DecideReviewResponse\x12^\n" +
@@ -1087,43 +1331,52 @@ func file_ledger_v1_ledger_proto_rawDescGZIP() []byte {
 }
 
 var file_ledger_v1_ledger_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_ledger_v1_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_ledger_v1_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_ledger_v1_ledger_proto_goTypes = []any{
 	(PaymentStatus)(0),                // 0: ledger.v1.PaymentStatus
 	(*AuthorizeRequest)(nil),          // 1: ledger.v1.AuthorizeRequest
 	(*Review)(nil),                    // 2: ledger.v1.Review
-	(*DecideReviewResponse)(nil),      // 3: ledger.v1.DecideReviewResponse
-	(*AuthorizeResponse)(nil),         // 4: ledger.v1.AuthorizeResponse
-	(*GetAccountHistoryRequest)(nil),  // 5: ledger.v1.GetAccountHistoryRequest
-	(*HistoryEntry)(nil),              // 6: ledger.v1.HistoryEntry
-	(*GetAccountHistoryResponse)(nil), // 7: ledger.v1.GetAccountHistoryResponse
-	(*ListReviewsRequest)(nil),        // 8: ledger.v1.ListReviewsRequest
-	(*ListReviewsResponse)(nil),       // 9: ledger.v1.ListReviewsResponse
-	(*DecideReviewRequest)(nil),       // 10: ledger.v1.DecideReviewRequest
-	(*GetRecentPaymentsRequest)(nil),  // 11: ledger.v1.GetRecentPaymentsRequest
-	(*RecentPayment)(nil),             // 12: ledger.v1.RecentPayment
-	(*GetRecentPaymentsResponse)(nil), // 13: ledger.v1.GetRecentPaymentsResponse
+	(*Account)(nil),                   // 3: ledger.v1.Account
+	(*CreateAccountRequest)(nil),      // 4: ledger.v1.CreateAccountRequest
+	(*ListAccountsRequest)(nil),       // 5: ledger.v1.ListAccountsRequest
+	(*ListAccountsResponse)(nil),      // 6: ledger.v1.ListAccountsResponse
+	(*DecideReviewResponse)(nil),      // 7: ledger.v1.DecideReviewResponse
+	(*AuthorizeResponse)(nil),         // 8: ledger.v1.AuthorizeResponse
+	(*GetAccountHistoryRequest)(nil),  // 9: ledger.v1.GetAccountHistoryRequest
+	(*HistoryEntry)(nil),              // 10: ledger.v1.HistoryEntry
+	(*GetAccountHistoryResponse)(nil), // 11: ledger.v1.GetAccountHistoryResponse
+	(*ListReviewsRequest)(nil),        // 12: ledger.v1.ListReviewsRequest
+	(*ListReviewsResponse)(nil),       // 13: ledger.v1.ListReviewsResponse
+	(*DecideReviewRequest)(nil),       // 14: ledger.v1.DecideReviewRequest
+	(*GetRecentPaymentsRequest)(nil),  // 15: ledger.v1.GetRecentPaymentsRequest
+	(*RecentPayment)(nil),             // 16: ledger.v1.RecentPayment
+	(*GetRecentPaymentsResponse)(nil), // 17: ledger.v1.GetRecentPaymentsResponse
 }
 var file_ledger_v1_ledger_proto_depIdxs = []int32{
-	0,  // 0: ledger.v1.AuthorizeResponse.status:type_name -> ledger.v1.PaymentStatus
-	6,  // 1: ledger.v1.GetAccountHistoryResponse.entries:type_name -> ledger.v1.HistoryEntry
-	2,  // 2: ledger.v1.ListReviewsResponse.reviews:type_name -> ledger.v1.Review
-	12, // 3: ledger.v1.GetRecentPaymentsResponse.payments:type_name -> ledger.v1.RecentPayment
-	1,  // 4: ledger.v1.LedgerService.Authorize:input_type -> ledger.v1.AuthorizeRequest
-	5,  // 5: ledger.v1.LedgerService.GetAccountHistory:input_type -> ledger.v1.GetAccountHistoryRequest
-	8,  // 6: ledger.v1.LedgerService.ListReviews:input_type -> ledger.v1.ListReviewsRequest
-	10, // 7: ledger.v1.LedgerService.DecideReview:input_type -> ledger.v1.DecideReviewRequest
-	11, // 8: ledger.v1.LedgerService.GetRecentPayments:input_type -> ledger.v1.GetRecentPaymentsRequest
-	4,  // 9: ledger.v1.LedgerService.Authorize:output_type -> ledger.v1.AuthorizeResponse
-	7,  // 10: ledger.v1.LedgerService.GetAccountHistory:output_type -> ledger.v1.GetAccountHistoryResponse
-	9,  // 11: ledger.v1.LedgerService.ListReviews:output_type -> ledger.v1.ListReviewsResponse
-	3,  // 12: ledger.v1.LedgerService.DecideReview:output_type -> ledger.v1.DecideReviewResponse
-	13, // 13: ledger.v1.LedgerService.GetRecentPayments:output_type -> ledger.v1.GetRecentPaymentsResponse
-	9,  // [9:14] is the sub-list for method output_type
-	4,  // [4:9] is the sub-list for method input_type
-	4,  // [4:4] is the sub-list for extension type_name
-	4,  // [4:4] is the sub-list for extension extendee
-	0,  // [0:4] is the sub-list for field type_name
+	3,  // 0: ledger.v1.ListAccountsResponse.accounts:type_name -> ledger.v1.Account
+	0,  // 1: ledger.v1.AuthorizeResponse.status:type_name -> ledger.v1.PaymentStatus
+	10, // 2: ledger.v1.GetAccountHistoryResponse.entries:type_name -> ledger.v1.HistoryEntry
+	2,  // 3: ledger.v1.ListReviewsResponse.reviews:type_name -> ledger.v1.Review
+	16, // 4: ledger.v1.GetRecentPaymentsResponse.payments:type_name -> ledger.v1.RecentPayment
+	1,  // 5: ledger.v1.LedgerService.Authorize:input_type -> ledger.v1.AuthorizeRequest
+	4,  // 6: ledger.v1.LedgerService.CreateAccount:input_type -> ledger.v1.CreateAccountRequest
+	5,  // 7: ledger.v1.LedgerService.ListAccounts:input_type -> ledger.v1.ListAccountsRequest
+	9,  // 8: ledger.v1.LedgerService.GetAccountHistory:input_type -> ledger.v1.GetAccountHistoryRequest
+	12, // 9: ledger.v1.LedgerService.ListReviews:input_type -> ledger.v1.ListReviewsRequest
+	14, // 10: ledger.v1.LedgerService.DecideReview:input_type -> ledger.v1.DecideReviewRequest
+	15, // 11: ledger.v1.LedgerService.GetRecentPayments:input_type -> ledger.v1.GetRecentPaymentsRequest
+	8,  // 12: ledger.v1.LedgerService.Authorize:output_type -> ledger.v1.AuthorizeResponse
+	3,  // 13: ledger.v1.LedgerService.CreateAccount:output_type -> ledger.v1.Account
+	6,  // 14: ledger.v1.LedgerService.ListAccounts:output_type -> ledger.v1.ListAccountsResponse
+	11, // 15: ledger.v1.LedgerService.GetAccountHistory:output_type -> ledger.v1.GetAccountHistoryResponse
+	13, // 16: ledger.v1.LedgerService.ListReviews:output_type -> ledger.v1.ListReviewsResponse
+	7,  // 17: ledger.v1.LedgerService.DecideReview:output_type -> ledger.v1.DecideReviewResponse
+	17, // 18: ledger.v1.LedgerService.GetRecentPayments:output_type -> ledger.v1.GetRecentPaymentsResponse
+	12, // [12:19] is the sub-list for method output_type
+	5,  // [5:12] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_ledger_v1_ledger_proto_init() }
@@ -1137,7 +1390,7 @@ func file_ledger_v1_ledger_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ledger_v1_ledger_proto_rawDesc), len(file_ledger_v1_ledger_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   13,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
