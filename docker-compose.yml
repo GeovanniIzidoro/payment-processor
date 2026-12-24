@@ -47,8 +47,12 @@ services:
     environment:
       GRPC_ADDR: ":9002"
       GEO_PROVIDER: static
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     ports:
       - "127.0.0.1:9002:9002"
+    depends_on:
+      jaeger:
+        condition: service_started
 
   ledger:
     restart: unless-stopped
@@ -63,6 +67,7 @@ services:
       FRAUD_GRPC_ADDR: fraud:9002
       KAFKA_BROKER: redpanda:9092
       STRIPE_API_KEY: ${STRIPE_API_KEY:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     ports:
       - "127.0.0.1:9001:9001"
     depends_on:
@@ -71,6 +76,8 @@ services:
       redpanda:
         condition: service_healthy
       fraud:
+        condition: service_started
+      jaeger:
         condition: service_started
 
   investigator:
@@ -92,12 +99,15 @@ services:
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-5}
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     depends_on:
       postgres:
         condition: service_healthy
       redpanda:
         condition: service_healthy
       ledger:
+        condition: service_started
+      jaeger:
         condition: service_started
 
   mailpit:
@@ -128,6 +138,7 @@ services:
       AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL:-http://localhost:3001}
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
       AUTH_REQUIRE_EMAIL_VERIFICATION: ${AUTH_REQUIRE_EMAIL_VERIFICATION:-false}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -137,6 +148,8 @@ services:
         condition: service_started
       redpanda:
         condition: service_healthy
+      jaeger:
+        condition: service_started
 
   console:
     restart: unless-stopped
@@ -178,6 +191,16 @@ services:
     depends_on:
       prometheus:
         condition: service_started
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    restart: unless-stopped
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
 
 volumes:
   pgdata:

@@ -23,8 +23,10 @@ import (
 	"github.com/huncoding/payment-processor-course/internal/platform/logging"
 	"github.com/huncoding/payment-processor-course/internal/platform/metrics"
 	"github.com/huncoding/payment-processor-course/internal/platform/postgres"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/huncoding/payment-processor-course/internal/platform/telemetry"
 	ledgerv1 "github.com/huncoding/payment-processor-course/proto/gen/go/ledger/v1"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
@@ -58,6 +60,17 @@ func main() {
 func run(logger *slog.Logger, mcpMode bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	shutdownTracing, err := telemetry.Init(ctx, "investigator", config.String("OTEL_EXPORTER_OTLP_ENDPOINT", ""))
+	if err != nil {
+		return fmt.Errorf("initialize tracing: %w", err)
+	}
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := shutdownTracing(shutdownCtx); err != nil {
+			logger.Warn("flush traces", slog.String("error", err.Error()))
+		}
+	}()
 
 	dsn := config.String("DATABASE_URL",
 		"postgres://postgres:postgres@localhost:5432/payments?sslmode=disable")
@@ -76,7 +89,8 @@ func run(logger *slog.Logger, mcpMode bool) error {
 	postgres.RegisterPoolMetrics(pool)
 
 	ledgerConn, err := grpc.NewClient(ledgerAddr,
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithStatsHandler(otelgrpc.NewClientHandler()))
 	if err != nil {
 		return err
 	}

@@ -18,7 +18,9 @@ import (
 	"github.com/huncoding/payment-processor-course/internal/platform/config"
 	"github.com/huncoding/payment-processor-course/internal/platform/logging"
 	"github.com/huncoding/payment-processor-course/internal/platform/metrics"
+	"github.com/huncoding/payment-processor-course/internal/platform/telemetry"
 	fraudv1 "github.com/huncoding/payment-processor-course/proto/gen/go/fraud/v1"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 )
 
@@ -33,6 +35,17 @@ func main() {
 func run(logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	shutdownTracing, err := telemetry.Init(ctx, "fraud", config.String("OTEL_EXPORTER_OTLP_ENDPOINT", ""))
+	if err != nil {
+		return fmt.Errorf("initialize tracing: %w", err)
+	}
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := shutdownTracing(shutdownCtx); err != nil {
+			logger.Warn("flush traces", slog.String("error", err.Error()))
+		}
+	}()
 
 	grpcAddr := config.String("GRPC_ADDR", ":9002")
 	metricsAddr := config.String("METRICS_ADDR", ":9102")
@@ -81,7 +94,7 @@ func run(logger *slog.Logger) error {
 		}
 	}()
 
-	server := grpc.NewServer(grpc.ChainUnaryInterceptor(metrics.UnaryServerInterceptor()))
+	server := grpc.NewServer(grpc.ChainUnaryInterceptor(metrics.UnaryServerInterceptor()), grpc.StatsHandler(otelgrpc.NewServerHandler()))
 	fraudv1.RegisterFraudServiceServer(server, adapter.NewServer(pipeline, logger))
 
 	go func() {
