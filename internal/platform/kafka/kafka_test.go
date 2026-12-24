@@ -21,8 +21,8 @@ func TestNewWriter(t *testing.T) {
 	if writer.BatchTimeout != 10*time.Millisecond {
 		t.Errorf("BatchTimeout = %s, want 10ms", writer.BatchTimeout)
 	}
-	if writer.RequiredAcks != kafkago.RequireNone {
-		t.Errorf("RequiredAcks = %v, want RequireNone", writer.RequiredAcks)
+	if writer.RequiredAcks != kafkago.RequireAll {
+		t.Errorf("RequiredAcks = %v, want RequireAll", writer.RequiredAcks)
 	}
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { LedgerAccount, Payment, Review } from '../domain/models'
+import { useDialogFocus } from '../ui/useDialogFocus'
 
 type Props = {
   payments: Payment[]
@@ -22,6 +23,8 @@ export function GlobalSearch({ payments, reviews, accounts, onClose, onPayment, 
   const { t, i18n } = useTranslation()
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const dialogRef = useRef<HTMLElement>(null)
+  useDialogFocus(dialogRef)
   const locale = i18n.resolvedLanguage === 'en' ? 'en-US' : 'pt-BR'
   const results = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase(locale)
@@ -49,7 +52,7 @@ export function GlobalSearch({ payments, reviews, accounts, onClose, onPayment, 
   }
 
   return <div className="modal-backdrop global-search-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-    <section className="global-search" role="dialog" aria-modal="true" aria-labelledby="global-search-title">
+    <section ref={dialogRef} className="global-search" role="dialog" aria-modal="true" aria-labelledby="global-search-title" tabIndex={-1}>
       <h2 className="sr-only" id="global-search-title">{t('globalSearch.title')}</h2>
       <div className="global-search-input"><Search aria-hidden="true" /><input ref={inputRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('globalSearch.placeholder')} aria-label={t('globalSearch.placeholder')} /><button className="icon-button" type="button" onClick={onClose} aria-label={t('modal.close')}><X aria-hidden="true" /></button></div>
       <div className="global-search-results" role="listbox" aria-label={t('globalSearch.results')}>

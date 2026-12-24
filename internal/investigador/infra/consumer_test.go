@@ -17,9 +17,10 @@ type readerStub struct {
 	messages []kafkago.Message
 	errs     []error
 	calls    int
+	commits  []kafkago.Message
 }
 
-func (r *readerStub) ReadMessage(context.Context) (kafkago.Message, error) {
+func (r *readerStub) FetchMessage(context.Context) (kafkago.Message, error) {
 	i := r.calls
 	r.calls++
 	if i < len(r.errs) && r.errs[i] != nil {
@@ -29,6 +30,24 @@ func (r *readerStub) ReadMessage(context.Context) (kafkago.Message, error) {
 		return r.messages[i], nil
 	}
 	return kafkago.Message{}, errors.New("reader exhausted")
+}
+
+func (r *readerStub) CommitMessages(_ context.Context, messages ...kafkago.Message) error {
+	r.commits = append(r.commits, messages...)
+	return nil
+}
+
+type deadLetterWriterStub struct {
+	messages []kafkago.Message
+	err      error
+}
+
+func (w *deadLetterWriterStub) WriteMessages(_ context.Context, messages ...kafkago.Message) error {
+	if w.err != nil {
+		return w.err
+	}
+	w.messages = append(w.messages, messages...)
+	return nil
 }
 
 type consumerAdvisorStub struct {
@@ -45,9 +64,9 @@ func (a *consumerAdvisorStub) Investigate(_ context.Context, c domain.PaymentCas
 
 type consumerReviewsStub struct{ marks, resolves int }
 
-func (r *consumerReviewsStub) MarkInvestigating(context.Context, string, string) error {
+func (r *consumerReviewsStub) MarkInvestigating(context.Context, string, string) (bool, error) {
 	r.marks++
-	return nil
+	return true, nil
 }
 func (r *consumerReviewsStub) Resolve(context.Context, string, string, string, string) error {
 	r.resolves++
@@ -62,8 +81,8 @@ func TestConsumerRunDecodesManualReviewAndHandlesIt(t *testing.T) {
 	reader := &readerStub{messages: []kafkago.Message{{Topic: "payments", Partition: 1, Offset: 9, Key: []byte("pay-1"), Value: []byte(`{"workspace_id":"workspace-1","payment_id":"pay-1","account_id":"acct-1","amount_cents":900,"currency":"BRL","status":"manual_review","merchant_category":"crypto"}`)}}}
 	a, reviews := &consumerAdvisorStub{}, &consumerReviewsStub{}
 	inv := usecase.NewInvestigator(a, reviews, consumerProgressStub{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	err := NewConsumer(reader, inv, slog.New(slog.NewTextHandler(io.Discard, nil))).Run(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "read message") {
+	err := NewConsumer(reader, nil, inv, slog.New(slog.NewTextHandler(io.Discard, nil))).Run(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "fetch message") {
 		t.Fatalf("Run() error = %v, want exhausted reader error", err)
 	}
 	if a.calls != 1 || a.got.WorkspaceID != "workspace-1" || a.got.PaymentID != "pay-1" || a.got.AccountID != "acct-1" || a.got.AmountCents != 900 || a.got.Status != "manual_review" {
@@ -72,33 +91,58 @@ func TestConsumerRunDecodesManualReviewAndHandlesIt(t *testing.T) {
 	if reviews.marks != 1 || reviews.resolves != 1 {
 		t.Fatalf("review calls: marks=%d resolves=%d", reviews.marks, reviews.resolves)
 	}
+	if len(reader.commits) != 1 || reader.commits[0].Offset != 9 {
+		t.Fatalf("committed messages = %#v, want offset 9 after successful investigation", reader.commits)
+	}
 }
 
 func TestConsumerRunReturnsReadError(t *testing.T) {
 	wantErr := errors.New("kafka unavailable")
-	err := NewConsumer(&readerStub{errs: []error{wantErr}}, nil, slog.New(slog.NewTextHandler(io.Discard, nil))).Run(context.Background())
-	if !errors.Is(err, wantErr) || !strings.Contains(err.Error(), "read message") {
+	err := NewConsumer(&readerStub{errs: []error{wantErr}}, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil))).Run(context.Background())
+	if !errors.Is(err, wantErr) || !strings.Contains(err.Error(), "fetch message") {
 		t.Fatalf("Run() error = %v, want wrapped read error", err)
 	}
 }
 
 func TestConsumerRunReturnsInvalidJSON(t *testing.T) {
-	err := NewConsumer(&readerStub{messages: []kafkago.Message{{Value: []byte("not-json")}}}, nil, slog.New(slog.NewTextHandler(io.Discard, nil))).Run(context.Background())
+	reader := &readerStub{messages: []kafkago.Message{{Topic: "payments.events", Partition: 1, Offset: 4, Value: []byte("not-json")}}}
+	err := NewConsumer(reader, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil))).Run(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "unmarshal message") {
 		t.Fatalf("Run() error = %v, want unmarshal error", err)
 	}
+	if len(reader.commits) != 0 {
+		t.Fatalf("malformed message was committed without dead-letter delivery: %#v", reader.commits)
+	}
 }
 
-func TestConsumerRunContinuesAfterInvestigationError(t *testing.T) {
+func TestConsumerRunDeadLettersMalformedMessageBeforeCommit(t *testing.T) {
+	reader := &readerStub{messages: []kafkago.Message{{Topic: "payments.events", Partition: 1, Offset: 4, Key: []byte("pay-bad"), Value: []byte("not-json")}}}
+	deadLetters := &deadLetterWriterStub{}
+	err := NewConsumer(reader, deadLetters, nil, slog.New(slog.NewTextHandler(io.Discard, nil))).Run(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "fetch message") {
+		t.Fatalf("Run() error = %v, want exhausted reader error after DLQ", err)
+	}
+	if len(deadLetters.messages) != 1 || string(deadLetters.messages[0].Key) != "pay-bad" || string(deadLetters.messages[0].Value) != "not-json" {
+		t.Fatalf("dead-letter messages = %#v", deadLetters.messages)
+	}
+	if len(reader.commits) != 1 || reader.commits[0].Offset != 4 {
+		t.Fatalf("committed messages = %#v, want offset 4 after DLQ publish", reader.commits)
+	}
+}
+
+func TestConsumerRunLeavesFailedInvestigationUncommitted(t *testing.T) {
 	reader := &readerStub{messages: []kafkago.Message{{Value: []byte(`{"payment_id":"pay-error","status":"manual_review"}`)}}}
 	a := &consumerAdvisorStub{err: errors.New("model unavailable")}
 	reviews := &consumerReviewsStub{}
 	inv := usecase.NewInvestigator(a, reviews, consumerProgressStub{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	err := NewConsumer(reader, inv, slog.New(slog.NewTextHandler(io.Discard, nil))).Run(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "reader exhausted") {
-		t.Fatalf("Run() error = %v, want next read error after handled investigation failure", err)
+	err := NewConsumer(reader, nil, inv, slog.New(slog.NewTextHandler(io.Discard, nil))).Run(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "handle investigation event") {
+		t.Fatalf("Run() error = %v, want investigation error", err)
 	}
 	if a.calls != 1 || reviews.resolves != 0 {
 		t.Fatalf("advisor calls=%d review resolves=%d", a.calls, reviews.resolves)
+	}
+	if len(reader.commits) != 0 {
+		t.Fatalf("failed investigation was committed: %#v", reader.commits)
 	}
 }

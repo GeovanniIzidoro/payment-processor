@@ -25,15 +25,16 @@ func NewReviewRepository(pool reviewDB) *ReviewRepository {
 }
 
 // MarkInvestigating flips the review to investigating.
-func (r *ReviewRepository) MarkInvestigating(ctx context.Context, workspaceID, paymentID string) error {
-	_, err := r.pool.Exec(ctx,
+
+func (r *ReviewRepository) MarkInvestigating(ctx context.Context, workspaceID, paymentID string) (bool, error) {
+	tag, err := r.pool.Exec(ctx,
 		`UPDATE reviews SET status = 'investigating', updated_at = now()
-		 WHERE payment_id = $2 AND status = 'pending'
+		 WHERE payment_id = $2 AND status IN ('pending', 'investigating')
 		   AND EXISTS (SELECT 1 FROM payments p WHERE p.id = reviews.payment_id AND p.workspace_id = $1)`, workspaceID, paymentID)
 	if err != nil {
-		return fmt.Errorf("mark investigating: %w", err)
+		return false, fmt.Errorf("mark investigating: %w", err)
 	}
-	return nil
+	return tag.RowsAffected() > 0, nil
 }
 
 // Resolve stores the final report and the recommendation. Closed

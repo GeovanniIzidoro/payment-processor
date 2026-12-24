@@ -29,10 +29,11 @@ func (s *reviewDBStub) Exec(_ context.Context, query string, args ...any) (pgcon
 
 func TestReviewRepositoryMarkInvestigating(t *testing.T) {
 	db := &reviewDBStub{}
-	if err := NewReviewRepository(db).MarkInvestigating(context.Background(), "workspace-1", "pay-1"); err != nil {
+	started, err := NewReviewRepository(db).MarkInvestigating(context.Background(), "workspace-1", "pay-1")
+	if err != nil {
 		t.Fatalf("MarkInvestigating() error = %v", err)
 	}
-	if db.calls != 1 || !strings.Contains(db.query, "status = 'investigating'") || !strings.Contains(db.query, "status = 'pending'") || !strings.Contains(db.query, "p.workspace_id = $1") || len(db.args) != 2 || db.args[0] != "workspace-1" || db.args[1] != "pay-1" {
+	if !started || db.calls != 1 || !strings.Contains(db.query, "status = 'investigating'") || !strings.Contains(db.query, "status IN ('pending', 'investigating')") || !strings.Contains(db.query, "p.workspace_id = $1") || len(db.args) != 2 || db.args[0] != "workspace-1" || db.args[1] != "pay-1" {
 		t.Fatalf("unexpected update: query=%q args=%#v calls=%d", db.query, db.args, db.calls)
 	}
 }
@@ -50,7 +51,7 @@ func TestReviewRepositoryResolveOnlyUpdatesNonClosedReview(t *testing.T) {
 func TestReviewRepositoryWrapsDatabaseErrors(t *testing.T) {
 	wantErr := errors.New("postgres down")
 	db := &reviewDBStub{err: wantErr}
-	err := NewReviewRepository(db).MarkInvestigating(context.Background(), "workspace-1", "pay-3")
+	_, err := NewReviewRepository(db).MarkInvestigating(context.Background(), "workspace-1", "pay-3")
 	if !errors.Is(err, wantErr) || !strings.Contains(err.Error(), "mark investigating") {
 		t.Fatalf("MarkInvestigating() error = %v, want wrapped DB error", err)
 	}

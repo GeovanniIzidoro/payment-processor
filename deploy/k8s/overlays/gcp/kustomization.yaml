@@ -1,9 +1,10 @@
 # GCP/GKE overlay. Postgres and Redpanda are NOT included here on
 # purpose: Cloud SQL and Managed Kafka (deploy/terraform/database.tf,
 # kafka.tf) replace them. Before `kubectl apply -k` the student must
-# create two objects this overlay assumes already exist (commands in
+# create the objects this overlay assumes already exist (commands in
 # deploy/README.md):
-#   - Secret "ledger-database" key "url"      -> Cloud SQL connection string
+#   - Secret "ledger-database" key "url"      -> Cloud SQL connection string (Gateway, Ledger, Investigator)
+#   - Secret "gateway-auth-smtp"              -> SMTP connection and sender fields
 #   - ConfigMap "kafka-config" key "broker"   -> Managed Kafka bootstrap address
 #
 # Image names below are placeholders. Either edit them here, or run
@@ -25,6 +26,7 @@ patches:
   - path: patch-kafka-broker-gateway.yaml
   - path: patch-kafka-broker-ledger.yaml
   - path: patch-kafka-broker-investigator.yaml
+  - path: patch-gateway-auth.yaml
   - path: patch-fraud-scheduling.yaml
 
 images:

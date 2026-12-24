@@ -113,6 +113,13 @@ kubectl create namespace payment-processor
 kubectl -n payment-processor create secret generic ledger-database \
   --from-literal=url="postgres://postgres:UMA_SENHA_FORTE@${DB_IP}:5432/payments?sslmode=require"
 
+kubectl -n payment-processor create secret generic gateway-auth-smtp \
+  --from-literal=host="SMTP_HOST" \
+  --from-literal=port="587" \
+  --from-literal=username="SMTP_USERNAME" \
+  --from-literal=password="SMTP_PASSWORD" \
+  --from-literal=from="Flowstate <no-reply@example.com>"
+
 kubectl -n payment-processor create configmap kafka-config \
   --from-literal=broker="$KAFKA_BOOTSTRAP"
 ```
@@ -133,20 +140,15 @@ kubectl get pods -n payment-processor
 
 Todos os pods devem ficar com status Running e 0 reinícios.
 
-Para testar a API, abra um túnel local:
+Para abrir o console e concluir o cadastro com o e-mail de verificação, abra um túnel local:
 
 ```
-kubectl port-forward -n payment-processor svc/gateway 18080:8080
+kubectl port-forward -n payment-processor svc/console 13001:80
 ```
 
-E em outro terminal:
+Abra `http://localhost:13001`, cadastre a conta e use a mensagem entregue ao SMTP configurado para verificar o e-mail. O Gateway usa essa URL pública para montar os links. O port-forward transporta a conexão pelo canal autenticado do Kubernetes; se o Console for publicado diretamente, coloque TLS na entrada e defina `AUTH_COOKIE_SECURE=true` no Gateway.
 
-```
-curl -X POST http://localhost:18080/v1/payments \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: teste-1" \
-  -d '{"account_id":"00000000-0000-0000-0000-000000000002","card_fingerprint":"fp_teste","amount_cents":5000,"currency":"BRL","merchant_category":"electronics"}'
-```
+O Gateway lê a mesma Secret `ledger-database` que Ledger e Investigator. Cada réplica do Gateway usa um grupo Kafka independente para receber todos os eventos destinados ao seu SSE local.
 
 ## 8. Ver as métricas
 

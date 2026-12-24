@@ -43,6 +43,7 @@ import { ConsolePageHeading } from './layout/ConsolePageHeading'
 import { useConsoleData } from './hooks/useConsoleData'
 import type { FeedRow } from './hooks/useConsoleData'
 import { GlobalSearch } from './search/GlobalSearch'
+import { useDialogFocus } from './ui/useDialogFocus'
 import { PaymentTable, ReviewTable } from './pages/PaymentTables'
 
 const gatewayAdapter = new HttpGatewayAdapter()
@@ -689,6 +690,8 @@ function PaymentModal({
   const [submitting, setSubmitting] = useState(false)
   const [localError, setLocalError] = useState('')
   const [lastInput, setLastInput] = useState<{ account_id: string; card_fingerprint: string; amount_cents: number; currency: string; merchant_category: string } | null>(null)
+  const dialogRef = useRef<HTMLElement>(null)
+  useDialogFocus(dialogRef)
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -750,7 +753,7 @@ function PaymentModal({
 
   return (
     <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && !submitting && onClose()}>
-      <section className="payment-modal" role="dialog" aria-modal="true" aria-labelledby="payment-title">
+      <section ref={dialogRef} className="payment-modal" role="dialog" aria-modal="true" aria-labelledby="payment-title" tabIndex={-1}>
         <div className="modal-header">
           <div>
             <span className="eyebrow">{t('modal.eyebrow')}</span>
@@ -871,6 +874,8 @@ function PaymentModal({
 
 function PaymentDetailModal({ payment, review, onClose }: { payment: Payment; review?: Review; onClose: () => void }) {
   const { t, i18n } = useTranslation()
+  const dialogRef = useRef<HTMLElement>(null)
+  useDialogFocus(dialogRef)
   const locale = intlLocale(i18n.resolvedLanguage)
   const [copied, setCopied] = useState(false)
   const [history, setHistory] = useState<AccountHistoryEntry[]>([])
@@ -903,7 +908,7 @@ function PaymentDetailModal({ payment, review, onClose }: { payment: Payment; re
 
   return (
     <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="account-modal" role="dialog" aria-modal="true" aria-labelledby="payment-detail-title">
+      <section ref={dialogRef} className="account-modal" role="dialog" aria-modal="true" aria-labelledby="payment-detail-title" tabIndex={-1}>
         <div className="account-modal-header">
           <div>
             <span className="eyebrow">{t('payments.details')}</span>
@@ -975,6 +980,8 @@ function ReviewDrawer({
   onDecision: (decision: ReviewDecision, reason: string) => Promise<void>
 }) {
   const { t, i18n } = useTranslation()
+  const dialogRef = useRef<HTMLElement>(null)
+  useDialogFocus(dialogRef)
   const locale = intlLocale(i18n.resolvedLanguage)
   const [busy, setBusy] = useState(false)
   const [localError, setLocalError] = useState('')
@@ -1033,7 +1040,7 @@ function ReviewDrawer({
 
   return (
     <div className="drawer-backdrop" onMouseDown={(event) => event.target === event.currentTarget && !busy && onClose()}>
-      <aside className="review-drawer" role="dialog" aria-modal="true" aria-labelledby="review-title">
+      <aside ref={dialogRef} className="review-drawer" role="dialog" aria-modal="true" aria-labelledby="review-title" tabIndex={-1}>
         <div className="drawer-top">
           <div>
             <span className="eyebrow">{t('reviews.details')}</span>

@@ -186,6 +186,8 @@ func run(logger *slog.Logger, mcpMode bool) error {
 
 	reviewWriter := platformkafka.NewWriter([]string{kafkaBroker}, platformkafka.TopicReviewEvents)
 	defer reviewWriter.Close()
+	deadLetterWriter := platformkafka.NewWriter([]string{kafkaBroker}, platformkafka.TopicInvestigationDLQ)
+	defer deadLetterWriter.Close()
 
 	notifiers := []usecase.Notifier{infra.NewMetricsNotifier()}
 	if url := config.String("SLACK_WEBHOOK_URL", ""); url != "" {
@@ -213,7 +215,7 @@ func run(logger *slog.Logger, mcpMode bool) error {
 	defer reader.Close()
 
 	logger.Info("investigator consuming payment events")
-	consumer := infra.NewConsumer(reader, investigator, logger)
+	consumer := infra.NewConsumer(reader, deadLetterWriter, investigator, logger)
 	for {
 		err := consumer.Run(ctx)
 		if err == nil || ctx.Err() != nil {

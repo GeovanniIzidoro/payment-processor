@@ -56,6 +56,14 @@ func run(logger *slog.Logger) error {
 	httpAddr := config.String("HTTP_ADDR", ":8080")
 	ledgerAddr := config.String("LEDGER_GRPC_ADDR", "localhost:9001")
 	kafkaBroker := config.String("KAFKA_BROKER", "localhost:19092")
+	instanceID := config.String("POD_NAME", "")
+	if instanceID == "" {
+		var hostnameErr error
+		instanceID, hostnameErr = os.Hostname()
+		if hostnameErr != nil {
+			return fmt.Errorf("resolve gateway instance id: %w", hostnameErr)
+		}
+	}
 	dsn := config.String("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/payments?sslmode=disable")
 	smtpPort, err := strconv.Atoi(config.String("AUTH_SMTP_PORT", "587"))
 	if err != nil || smtpPort < 1 || smtpPort > 65535 {
@@ -96,14 +104,15 @@ func run(logger *slog.Logger) error {
 	}
 	defer ledgerConn.Close()
 
-	paymentReader := platformkafka.NewReader([]string{kafkaBroker}, platformkafka.TopicPaymentEvents, "gateway")
+	consumerGroup := "gateway-" + instanceID
+	paymentReader := platformkafka.NewLatestReader([]string{kafkaBroker}, platformkafka.TopicPaymentEvents, consumerGroup)
 	defer func() {
 		if err := paymentReader.Close(); err != nil {
 			logger.Error("close payment event reader", slog.String("error", err.Error()))
 		}
 	}()
 
-	reviewReader := platformkafka.NewReader([]string{kafkaBroker}, platformkafka.TopicReviewEvents, "gateway")
+	reviewReader := platformkafka.NewLatestReader([]string{kafkaBroker}, platformkafka.TopicReviewEvents, consumerGroup)
 	defer func() {
 		if err := reviewReader.Close(); err != nil {
 			logger.Error("close review event reader", slog.String("error", err.Error()))

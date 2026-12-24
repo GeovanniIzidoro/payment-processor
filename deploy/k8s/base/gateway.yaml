@@ -18,6 +18,15 @@ spec:
           image: payment-processor/gateway:local
           imagePullPolicy: IfNotPresent
           env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ledger-database
+                  key: url
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
             - name: HTTP_ADDR
               value: ":8080"
             - name: LEDGER_GRPC_ADDR

@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	TopicPaymentEvents = "payments.events"
-	TopicReviewEvents  = "reviews.events"
+	TopicPaymentEvents    = "payments.events"
+	TopicReviewEvents     = "reviews.events"
+	TopicInvestigationDLQ = "payments.investigation.dlq"
 )
 
 func NewWriter(brokers []string, topic string) *kafkago.Writer {
@@ -19,18 +20,30 @@ func NewWriter(brokers []string, topic string) *kafkago.Writer {
 		Topic:        topic,
 		Balancer:     &kafkago.Hash{},
 		BatchTimeout: 10 * time.Millisecond,
-		RequiredAcks: kafkago.RequireNone,
+		RequiredAcks: kafkago.RequireAll,
+		WriteTimeout: 10 * time.Second,
 	}
 }
 
 func NewReader(brokers []string, topic, groupId string) *kafkago.Reader {
+	return newReader(brokers, topic, groupId, kafkago.FirstOffset)
+}
+
+// NewLatestReader avoids replaying the full retained event history when a new
+// gateway replica starts its independent broadcast subscription.
+func NewLatestReader(brokers []string, topic, groupID string) *kafkago.Reader {
+	return newReader(brokers, topic, groupID, kafkago.LastOffset)
+}
+
+func newReader(brokers []string, topic, groupID string, startOffset int64) *kafkago.Reader {
 	return kafkago.NewReader(kafkago.ReaderConfig{
 		Brokers:        brokers,
 		Topic:          topic,
-		GroupID:        groupId,
+		GroupID:        groupID,
 		MinBytes:       1,
 		MaxBytes:       10 << 20,
 		CommitInterval: time.Second,
+		StartOffset:    startOffset,
 	})
 }
 
@@ -61,6 +74,11 @@ func EnsureTopics(ctx context.Context, broker string) (err error) {
 		},
 		{
 			Topic:             TopicReviewEvents,
+			NumPartitions:     3,
+			ReplicationFactor: 1,
+		},
+		{
+			Topic:             TopicInvestigationDLQ,
 			NumPartitions:     3,
 			ReplicationFactor: 1,
 		},

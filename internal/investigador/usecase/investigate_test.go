@@ -27,15 +27,16 @@ func (s *advisorStub) Investigate(_ context.Context, c domain.PaymentCase) (doma
 type reviewStub struct {
 	markErr, resolveErr                    error
 	marks, resolves                        int
+	notStarted                             bool
 	markedID, resolvedID                   string
 	markedWorkspaceID, resolvedWorkspaceID string
 	report, recommendation                 string
 }
 
-func (s *reviewStub) MarkInvestigating(_ context.Context, workspaceID, id string) error {
+func (s *reviewStub) MarkInvestigating(_ context.Context, workspaceID, id string) (bool, error) {
 	s.marks++
 	s.markedWorkspaceID, s.markedID = workspaceID, id
-	return s.markErr
+	return !s.notStarted, s.markErr
 }
 
 func (s *reviewStub) Resolve(_ context.Context, workspaceID, id, report, recommendation string) error {
@@ -122,6 +123,16 @@ func TestHandleStopsWhenMarkingReviewFails(t *testing.T) {
 	}
 	if a.calls != 0 || r.resolves != 0 {
 		t.Fatalf("continued after MarkInvestigating failure: advisor=%d resolve=%d", a.calls, r.resolves)
+	}
+}
+
+func TestHandleSkipsReviewAlreadyResolvedOrClosed(t *testing.T) {
+	a, r := &advisorStub{}, &reviewStub{notStarted: true}
+	if err := newInvestigatorForTest(a, r, &progressStub{}).Handle(context.Background(), domain.PaymentCase{PaymentID: "pay-done", Status: "manual_review"}); err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if a.calls != 0 || r.resolves != 0 {
+		t.Fatalf("reprocessed terminal review: advisor=%d resolves=%d", a.calls, r.resolves)
 	}
 }
 

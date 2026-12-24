@@ -119,7 +119,7 @@ function SidebarLink({
 }) {
   const { i18n } = useTranslation()
   return (
-    <button className={`nav-item${active ? ' active' : ''}`} type="button" aria-label={label} aria-current={active ? 'page' : undefined} onClick={onClick}>
+    <button className={`nav-item${active ? ' active' : ''}`} type="button" aria-label={label} title={label} aria-current={active ? 'page' : undefined} onClick={onClick}>
       <span className="nav-icon" aria-hidden="true">{icon}</span>
       <span className="nav-item-label">{label}</span>
       {count !== null && <span className={`nav-count${alert ? ' alert-count' : ''}`}>{new Intl.NumberFormat(i18n.resolvedLanguage === 'en' ? 'en-US' : 'pt-BR').format(count)}</span>}

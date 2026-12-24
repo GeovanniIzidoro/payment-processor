@@ -18,7 +18,7 @@ type Advisor interface {
 }
 
 type ReviewRepository interface {
-	MarkInvestigating(ctx context.Context, workspaceID, paymentID string) error
+	MarkInvestigating(ctx context.Context, workspaceID, paymentID string) (bool, error)
 	Resolve(ctx context.Context, workspaceID, paymentID string, report, recommendation string) error
 }
 
@@ -60,8 +60,13 @@ func (inv *Investigator) Handle(ctx context.Context, c domain.PaymentCase) error
 	inv.step(ctx, c.WorkspaceID, c.PaymentID, "investigation_started",
 		fmt.Sprintf("amount %d %s at merchant category %s", c.AmountCents, c.Currency, c.MerchantCategory))
 
-	if err := inv.reviews.MarkInvestigating(ctx, c.WorkspaceID, c.PaymentID); err != nil {
+	started, err := inv.reviews.MarkInvestigating(ctx, c.WorkspaceID, c.PaymentID)
+	if err != nil {
 		return fmt.Errorf("mark payment as investigating: %w", err)
+	}
+	if !started {
+		inv.logger.Info("skipping investigation for review that is no longer actionable", slog.String("payment_id", c.PaymentID))
+		return nil
 	}
 
 	report, err := inv.advisor.Investigate(ctx, c)

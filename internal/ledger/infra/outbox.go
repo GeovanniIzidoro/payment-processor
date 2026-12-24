@@ -2,11 +2,13 @@ package infra
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
 	"github.com/huncoding/payment-processor-course/internal/platform/metrics"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	kafkago "github.com/segmentio/kafka-go"
 )
@@ -93,33 +95,71 @@ type outboxRow struct {
 }
 
 func (r *OutboxRelay) drain(ctx context.Context) error {
-	rows, err := r.pool.Query(ctx,
-		`SELECT id, topic, key, payload FROM outbox
-		WHERE published_at IS NULL ORDER BY id LIMIT $1`, r.batch)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var row outboxRow
-		if err := rows.Scan(&row.id, &row.topic, &row.key, &row.payload); err != nil {
+	for i := 0; i < r.batch; i++ {
+		row, found, err := r.claimNext(ctx)
+		if err != nil {
 			return err
+		}
+		if !found {
+			return nil
 		}
 
 		writer, ok := r.writers[row.topic]
 		if !ok {
-			r.logger.Error("no writer for topic", "topic", row.topic)
-			continue
+			claimErr := r.releaseClaim(ctx, row.id)
+			return errors.Join(fmt.Errorf("no writer for outbox topic %q", row.topic), claimErr)
 		}
 
 		msg := kafkago.Message{Key: []byte(row.key), Value: row.payload}
 		if err := writer.WriteMessages(ctx, msg); err != nil {
-			return fmt.Errorf("failed to publish message: %w", err)
+			claimErr := r.releaseClaim(ctx, row.id)
+			return errors.Join(fmt.Errorf("failed to publish outbox row %d: %w", row.id, err), claimErr)
 		}
 
-		if _, err := r.pool.Exec(ctx, "UPDATE outbox SET published_at = NOW() WHERE id = $1", row.id); err != nil {
-			return fmt.Errorf("failed to update outbox row: %w", err)
+		tag, err := r.pool.Exec(ctx,
+			`UPDATE outbox SET published_at = NOW(), claim_until = NULL
+			 WHERE id = $1 AND published_at IS NULL`, row.id)
+		if err != nil {
+			return fmt.Errorf("mark outbox row %d published: %w", row.id, err)
+		}
+		if tag.RowsAffected() != 1 {
+			return fmt.Errorf("mark outbox row %d published: claim expired or row was already published", row.id)
 		}
 	}
-	return rows.Err()
+	return nil
+}
+
+func (r *OutboxRelay) claimNext(ctx context.Context) (outboxRow, bool, error) {
+	var row outboxRow
+	err := r.pool.QueryRow(ctx,
+		`WITH candidate AS (
+			SELECT id FROM outbox
+			WHERE published_at IS NULL
+			  AND (claim_until IS NULL OR claim_until < NOW())
+			ORDER BY id
+			FOR UPDATE SKIP LOCKED
+			LIMIT 1
+		)
+		UPDATE outbox AS pending
+		SET claim_until = NOW() + INTERVAL '1 minute'
+		FROM candidate
+		WHERE pending.id = candidate.id
+		RETURNING pending.id, pending.topic, pending.key, pending.payload`,
+	).Scan(&row.id, &row.topic, &row.key, &row.payload)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return outboxRow{}, false, nil
+	}
+	if err != nil {
+		return outboxRow{}, false, fmt.Errorf("claim outbox row: %w", err)
+	}
+	return row, true, nil
+}
+
+func (r *OutboxRelay) releaseClaim(ctx context.Context, id int64) error {
+	if _, err := r.pool.Exec(ctx,
+		`UPDATE outbox SET claim_until = NULL
+		 WHERE id = $1 AND published_at IS NULL`, id); err != nil {
+		return fmt.Errorf("release outbox row %d claim: %w", id, err)
+	}
+	return nil
 }
