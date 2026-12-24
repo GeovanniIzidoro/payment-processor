@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Plus, X } from 'lucide-react'
+import { Check, Copy, UserRound, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CreateAccountRequest, LedgerAccount } from '../domain/models'
 
 type AccountsPageProps = {
   accounts: LedgerAccount[]
   loading: boolean
-  onCreate: () => void
 }
 
 type LedgerAccountModalProps = {
@@ -15,33 +14,33 @@ type LedgerAccountModalProps = {
   onSubmit: (request: CreateAccountRequest) => Promise<void>
 }
 
-export function AccountsPage({ accounts, loading, onCreate }: AccountsPageProps) {
+export function AccountsPage({ accounts, loading }: AccountsPageProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.resolvedLanguage === 'pt-BR' ? 'pt-BR' : 'en-US'
+  const dateFormatter = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
 
   return (
     <section className="panel accounts-panel">
       <div className="panel-heading">
-        <div>
+        <div className="accounts-panel-title">
           <h2>{t('accounts.title')}</h2>
           <p>{t('accounts.subtitle')}</p>
         </div>
-        <button className="button button-primary" type="button" onClick={onCreate}>
-          <Plus className="icon" aria-hidden="true" />{t('accounts.new')}
-        </button>
+        {!loading && <span className="account-count-badge">{t('accounts.count', { count: accounts.length })}</span>}
       </div>
 
       {loading ? (
-        <div className="empty-state compact" role="status">{t('accounts.loading')}</div>
+        <div className="accounts-loading" role="status"><span className="button-spinner" />{t('accounts.loading')}</div>
       ) : accounts.length === 0 ? (
         <div className="empty-state compact">
+          <span className="accounts-empty-icon"><UserRound aria-hidden="true" /></span>
           <strong>{t('accounts.emptyTitle')}</strong>
           <p>{t('accounts.emptyDescription')}</p>
-          <button className="button button-primary" type="button" onClick={onCreate}>{t('accounts.new')}</button>
         </div>
       ) : (
         <div className="table-scroll">
           <table className="accounts-table">
+            <colgroup><col className="accounts-col-owner" /><col className="accounts-col-id" /><col className="accounts-col-currency" /><col className="accounts-col-created" /></colgroup>
             <thead>
               <tr>
                 <th>{t('accounts.owner')}</th>
@@ -52,12 +51,7 @@ export function AccountsPage({ accounts, loading, onCreate }: AccountsPageProps)
             </thead>
             <tbody>
               {accounts.map((account) => (
-                <tr key={account.account_id}>
-                  <td className="account-owner-cell">{account.owner_name}</td>
-                  <td><code className="account-id-value">{account.account_id}</code></td>
-                  <td>{account.currency}</td>
-                  <td>{account.created_at_unix_ms ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(account.created_at_unix_ms) : '—'}</td>
-                </tr>
+                <AccountTableRow key={account.account_id} account={account} dateFormatter={dateFormatter} />
               ))}
             </tbody>
           </table>
@@ -65,6 +59,49 @@ export function AccountsPage({ accounts, loading, onCreate }: AccountsPageProps)
       )}
     </section>
   )
+}
+
+function AccountTableRow({ account, dateFormatter }: { account: LedgerAccount; dateFormatter: Intl.DateTimeFormat }) {
+  const { t } = useTranslation()
+  const [copied, setCopied] = useState(false)
+  const initials = accountInitials(account.owner_name)
+
+  async function copyAccountId() {
+    if (!navigator.clipboard) return
+    try {
+      await navigator.clipboard.writeText(account.account_id)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1600)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  return (
+    <tr>
+      <td>
+        <div className="account-person">
+          <span className="account-avatar" aria-hidden="true">{initials}</span>
+          <span className="account-person-copy"><strong>{account.owner_name}</strong><small>{t('accounts.customerAccount')}</small></span>
+        </div>
+      </td>
+      <td>
+        <div className="account-id-cell">
+          <code className="account-id-value" title={account.account_id}>{account.account_id}</code>
+          <button className="account-copy-button" type="button" onClick={() => void copyAccountId()} aria-label={t(copied ? 'accounts.copied' : 'accounts.copyId')} title={t(copied ? 'accounts.copied' : 'accounts.copyId')}>
+            {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+          </button>
+        </div>
+      </td>
+      <td><span className="currency-badge">{account.currency}</span></td>
+      <td className="account-created-cell">{account.created_at_unix_ms ? dateFormatter.format(account.created_at_unix_ms) : '—'}</td>
+    </tr>
+  )
+}
+
+function accountInitials(name: string) {
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0] || '')
+  return initials.join('').toLocaleUpperCase() || 'AC'
 }
 
 export function LedgerAccountModal({ onClose, onSubmit }: LedgerAccountModalProps) {

@@ -280,11 +280,34 @@ td small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px
 .empty-state strong { color: var(--ink); font-size: 14px; }
 .empty-state p { max-width: 300px; margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .accounts-panel { overflow: hidden; }
-.accounts-table { min-width: 680px; }
-.accounts-table th, .accounts-table td { padding: 13px 18px; }
+.accounts-panel-title h2 { font-size: 15px; }
+.account-count-badge { padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--text-secondary); background: var(--surface-muted); font-size: 11px; font-weight: 650; white-space: nowrap; }
+.accounts-table { min-width: 820px; table-layout: fixed; }
+.accounts-col-owner { width: 29%; }
+.accounts-col-id { width: 39%; }
+.accounts-col-currency { width: 13%; }
+.accounts-col-created { width: 19%; }
+.accounts-table th, .accounts-table td { padding: 14px 18px; }
 .accounts-table td { color: var(--text-secondary); font-size: 12px; }
-.accounts-table .account-owner-cell { color: var(--ink); font-weight: 600; }
-.account-id-value { color: var(--text-secondary); font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.accounts-table tbody tr { transition: background .15s ease; }
+.accounts-table tbody tr:hover { background: var(--surface-muted); }
+.account-person { min-width: 0; display: flex; align-items: center; gap: 11px; }
+.account-avatar { width: 34px; height: 34px; display: grid; place-items: center; flex: 0 0 auto; border: 1px solid color-mix(in srgb, var(--brand) 14%, transparent); border-radius: 10px; color: var(--brand); background: var(--brand-soft); font-size: 11px; font-weight: 750; letter-spacing: .2px; }
+.account-person-copy { min-width: 0; display: grid; gap: 3px; }
+.account-person-copy strong { overflow: hidden; color: var(--ink); font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.account-person-copy small { color: var(--muted); font-size: 10px; }
+.account-id-cell { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.account-id-value { min-width: 0; overflow: hidden; color: var(--text-secondary); font: 11px ui-monospace, SFMono-Regular, Consolas, monospace; text-overflow: ellipsis; }
+.account-copy-button { width: 28px; height: 28px; display: grid; place-items: center; flex: 0 0 auto; border: 1px solid transparent; border-radius: 7px; color: var(--muted); background: transparent; opacity: .65; transition: opacity .15s, border-color .15s, color .15s, background .15s; }
+.account-id-cell:hover .account-copy-button, .account-copy-button:focus-visible { opacity: 1; }
+.account-copy-button:hover { border-color: var(--line); color: var(--brand); background: var(--surface); }
+.account-copy-button svg { width: 14px; height: 14px; }
+.currency-badge { display: inline-flex; align-items: center; padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--surface-muted); font-size: 10px; font-weight: 700; letter-spacing: .35px; }
+.account-created-cell { color: var(--text-secondary); font-size: 11px !important; font-variant-numeric: tabular-nums; }
+.accounts-loading { min-height: 190px; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-size: 12px; }
+.accounts-loading .button-spinner { border-color: color-mix(in srgb, var(--brand) 25%, transparent); border-top-color: var(--brand); }
+.accounts-empty-icon { width: 44px; height: 44px; display: grid; place-items: center; margin-bottom: 12px; border-radius: 13px; color: var(--brand); background: var(--brand-soft); }
+.accounts-empty-icon svg { width: 20px; height: 20px; }
 .review-account-cell { max-width: 210px; }
 .review-account-cell span, .review-account-cell small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .review-account-cell span { color: var(--ink); font-weight: 600; }

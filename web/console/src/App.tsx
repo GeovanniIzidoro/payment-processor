@@ -644,7 +644,7 @@ function PaymentConsoleApp() {
           )}
 
           {section === 'accounts' && (
-            <AccountsPage accounts={accounts} loading={accountsLoading} onCreate={() => setLedgerAccountModalOpen(true)} />
+            <AccountsPage accounts={accounts} loading={accountsLoading} />
           )}
         </div>
         <footer className="footer"><span>{t('app.footer')}</span><span>{t('app.gatewayConnection')} <i className={`status-dot ${health}`} /></span></footer>

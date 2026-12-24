@@ -223,10 +223,15 @@ func (r *Repository) CreateAccount(ctx context.Context, ownerName, currency stri
 }
 
 func (r *Repository) ListAccounts(ctx context.Context, limit int) ([]usecase.AccountEntry, error) {
+	// Keep legacy demo accounts available to historical payments, but don't offer them as registered customer accounts.
 	rows, err := r.pool.Query(ctx,
 		`SELECT id::text, owner_name, currency, created_at
 		FROM accounts
-		WHERE id <> $1
+		WHERE id NOT IN (
+			$1::uuid,
+			'00000000-0000-0000-0000-000000000002'::uuid,
+			'00000000-0000-0000-0000-000000000003'::uuid
+		)
 		ORDER BY created_at DESC, id DESC
 		LIMIT $2`,
 		domain.MerchantSettlementAccount, limit,
