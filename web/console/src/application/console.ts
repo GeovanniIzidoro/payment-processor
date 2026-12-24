@@ -14,7 +14,7 @@ export interface PaymentGatewayPort {
   recentPayments(): Promise<Payment[]>
   listReviews(): Promise<Review[]>
   createPayment(request: PaymentRequest, idempotencyKey: string): Promise<PaymentResult>
-  decideReview(paymentId: string, decision: ReviewDecision, operator: string): Promise<{ payment_id: string; status: string }>
+  decideReview(paymentId: string, decision: ReviewDecision, operator: string, reason: string): Promise<{ payment_id: string; status: string }>
   subscribeToFeed(onEvent: (event: GatewayEvent) => void, onState: (state: ConnectionState) => void): () => void
   subscribeToReview(paymentId: string, onEvent: (event: GatewayEvent) => void, onState: (state: ConnectionState) => void): () => void
 }
@@ -50,8 +50,8 @@ export class PaymentConsole {
     return this.gateway.createPayment(request, crypto.randomUUID())
   }
 
-  decideReview(paymentId: string, decision: ReviewDecision, operator: string) {
-    return this.gateway.decideReview(paymentId, decision, operator)
+  decideReview(paymentId: string, decision: ReviewDecision, operator: string, reason: string) {
+    return this.gateway.decideReview(paymentId, decision, operator, reason)
   }
 
   subscribeToFeed(onEvent: (event: GatewayEvent) => void, onState: (state: ConnectionState) => void) {

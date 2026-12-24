@@ -46,6 +46,8 @@ export interface Review {
   recommendation: string
   decision: string
   decided_by: string
+  decision_reason?: string
+  decision_history?: ReviewDecisionHistory[]
   amount_cents: number
   currency: string
   merchant_category: string
@@ -53,6 +55,13 @@ export interface Review {
   created_at_unix_ms: number
   updated_at_unix_ms: number
   account_id?: string
+}
+
+export interface ReviewDecisionHistory {
+  decision: string
+  operator: string
+  reason: string
+  created_at_unix_ms: number
 }
 
 export interface ReviewProgress {

@@ -6,19 +6,15 @@ import {
   Activity,
   ArrowDownUp,
   ArrowRight,
-  BarChart3,
   Bell,
   Check,
   ChevronRight,
   CircleAlert,
   Copy,
   Ellipsis,
-  ExternalLink,
-  Gauge,
   Inbox,
   LayoutDashboard,
   LockKeyhole,
-  Mail,
   Plus,
   RefreshCw,
   Search,
@@ -42,10 +38,14 @@ import { AccountModal } from './auth/AccountModal'
 import { AuthProvider } from './auth/AuthContext'
 import { useAuth } from './auth/context'
 import { AuthScreen } from './auth/AuthScreen'
+import { ConsoleSidebar } from './layout/ConsoleSidebar'
+import type { ConsoleSection } from './layout/ConsoleSidebar'
+import { ConsolePageHeading } from './layout/ConsolePageHeading'
 
-const gateway = new PaymentConsole(new HttpGatewayAdapter())
+const gatewayAdapter = new HttpGatewayAdapter()
+const gateway = new PaymentConsole(gatewayAdapter)
 
-type Section = 'overview' | 'payments' | 'reviews' | 'accounts'
+type Section = ConsoleSection
 type PaymentFilter = 'all' | 'approved' | 'denied' | 'manual_review'
 type ReviewFilter = 'all' | 'open' | 'closed'
 
@@ -112,6 +112,7 @@ function AuthGate() {
 function PaymentConsoleApp() {
   const { t, i18n } = useTranslation()
   const { user } = useAuth()
+  gatewayAdapter.setWorkspaceId(user?.workspace_id ?? '')
   const locale = intlLocale(i18n.resolvedLanguage)
   const isLocalHost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
 
@@ -352,12 +353,12 @@ function PaymentConsoleApp() {
     setNotice(t('accounts.createdMessage', { name: created.owner_name }))
   }
 
-  async function handleDecision(decision: ReviewDecision) {
+  async function handleDecision(decision: ReviewDecision, reason: string) {
     if (!selectedReview) return
     setError('')
     const paymentId = selectedReview.payment_id
     const operatorName = user ? `${user.first_name} ${user.last_name}`.trim() : 'operator'
-    await gateway.decideReview(paymentId, decision, operatorName)
+    await gateway.decideReview(paymentId, decision, operatorName, reason)
     setNotice(t(decision === 'approved' ? 'reviews.decisionApproved' : 'reviews.decisionDenied', { id: shortId(paymentId) }))
     setReviews((current) => current.filter((review) => review.payment_id !== paymentId))
     setSelectedReviewId(null)
@@ -385,64 +386,18 @@ function PaymentConsoleApp() {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
-        <a className="brand" href="#" onClick={(event) => { event.preventDefault(); setSection('overview') }}>
-          <span className="brand-mark"><span /><span /><span /><span /></span>
-          <span className="brand-copy"><strong>Flowstate</strong><small>{t('app.brandSubtitle')}</small></span>
-        </a>
-        <div className="workspace-label">{t('app.workspace')}</div>
-        <div className="workspace-switch">
-          <span className="workspace-avatar">P</span>
-          <span><strong>{t('app.paymentsWorkspace')}</strong><small>{t('app.simulator')}</small></span>
-        </div>
-        <div className="nav-label">{t('app.operations')}</div>
-        <nav className="nav-list" aria-label={t('navigation.label')}>
-          <NavButton label={t('navigation.overview')} active={section === 'overview'} icon="grid" onClick={() => setSection('overview')}>{t('navigation.overview')}</NavButton>
-          <NavButton label={t('navigation.payments')} active={section === 'payments'} icon="arrows" onClick={() => setSection('payments')}>{t('navigation.payments')}<span className="nav-count">{formatNumber(payments.length, locale)}</span></NavButton>
-          <NavButton label={t('navigation.reviews')} active={section === 'reviews'} icon="inbox" onClick={() => setSection('reviews')}>{t('navigation.reviews')}<span className="nav-count alert-count">{formatNumber(openReviews.length, locale)}</span></NavButton>
-          <NavButton label={t('navigation.accounts')} active={section === 'accounts'} icon="users" onClick={() => setSection('accounts')}>{t('navigation.accounts')}<span className="nav-count">{formatNumber(accounts.length, locale)}</span></NavButton>
-        </nav>
-
-        <div className="observability-section">
-          <div className="nav-label">{t('app.observability')}</div>
-          <div className="observability-links">
-            <a className="obs-link" href="http://localhost:3000/d/payment-processor" target="_blank" rel="noopener noreferrer">
-              <span className="obs-link-left"><BarChart3 className="icon" aria-hidden="true" />{t('app.grafana')}</span>
-              <ExternalLink size={12} aria-hidden="true" />
-            </a>
-            <a className="obs-link" href="http://localhost:9090" target="_blank" rel="noopener noreferrer">
-              <span className="obs-link-left"><Gauge className="icon" aria-hidden="true" />{t('app.prometheus')}</span>
-              <ExternalLink size={12} aria-hidden="true" />
-            </a>
-            {isLocalHost && (
-              <a className="obs-link" href="http://localhost:8025" target="_blank" rel="noopener noreferrer">
-                <span className="obs-link-left"><Mail className="icon" aria-hidden="true" />{t('app.mailpit')}</span>
-                <ExternalLink size={12} aria-hidden="true" />
-              </a>
-            )}
-          </div>
-        </div>
-
-        <div className="sidebar-bottom">
-          <div className="system-card">
-            <div className="system-card-top">
-              <span className={`status-dot ${health}`} />
-              <strong>{t('app.gateway')}</strong>
-              <span className={`system-status ${health === 'offline' ? 'offline' : ''}`}>
-                {health === 'online' ? t('app.operational') : health === 'offline' ? t('app.offline') : t('app.checking')}
-              </span>
-            </div>
-            <div className="system-card-line"><span>{t('app.api')}</span><span>{t('app.proxyRoute')}</span></div>
-            <div className="system-card-line"><span>{t('app.liveEvents')}</span><span className={`live-label ${feedState}`}>{feedState === 'connected' ? t('app.connected') : feedState === 'connecting' ? t('app.connecting') : t('app.reconnecting')}</span></div>
-          </div>
-          <button className="profile account-profile" type="button" aria-label={t('account.open', { name: `${user?.first_name} ${user?.last_name}` })} onClick={() => setAccountModalOpen(true)}>
-            <span className="profile-avatar">{userInitials(user?.first_name || '', user?.last_name || '')}</span>
-            <span><strong>{user?.first_name} {user?.last_name}</strong><small>{user?.email}</small></span>
-            <Icon name="dots" />
-          </button>
-        </div>
-      </aside>
-
+      <ConsoleSidebar
+        section={section}
+        onNavigate={setSection}
+        paymentCount={payments.length}
+        reviewCount={openReviews.length}
+        accountCount={accounts.length}
+        health={health}
+        feedState={feedState}
+        isLocalHost={isLocalHost}
+        user={user}
+        onOpenAccount={() => setAccountModalOpen(true)}
+      />
       <main className="main-content">
         <header className="topbar">
           <div className="breadcrumb"><span>{t('app.workspace')}</span><Icon name="chevron-right" /><strong>{sectionTitle}</strong></div>
@@ -513,14 +468,16 @@ function PaymentConsoleApp() {
         )}
 
         <div className="page-content">
-          <div className="page-heading">
-            <div><div className="eyebrow"><span className="eyebrow-line" /> {t('app.paymentControlCenter')}</div><h1>{section === 'overview' ? operatorGreeting : sectionTitle}<span className="heading-period">.</span></h1><p>{section === 'overview' ? t('page.overviewDescription') : section === 'payments' ? t('page.paymentsDescription') : section === 'reviews' ? t('page.reviewsDescription') : t('page.accountsDescription')}</p></div>
-            {section === 'accounts' ? (
+          <ConsolePageHeading
+            eyebrow={t('app.paymentControlCenter')}
+            title={section === 'overview' ? operatorGreeting : sectionTitle}
+            description={section === 'overview' ? t('page.overviewDescription') : section === 'payments' ? t('page.paymentsDescription') : section === 'reviews' ? t('page.reviewsDescription') : t('page.accountsDescription')}
+            action={section === 'accounts' ? (
               <button className="button button-primary" type="button" onClick={() => setLedgerAccountModalOpen(true)}><Icon name="plus" /> {t('accounts.new')}</button>
             ) : (
               <button className="button button-primary" type="button" onClick={() => openPaymentModal()}><Icon name="plus" /> {t('page.newPayment')}</button>
             )}
-          </div>
+          />
 
           {section !== 'accounts' && <section className="stats-grid" aria-label={t('stats.label')}>
             {paymentsLoading || reviewsLoading ? (
@@ -693,10 +650,6 @@ function PaymentConsoleApp() {
 
 function userInitials(firstName: string, lastName: string) {
   return `${Array.from(firstName)[0] || ''}${Array.from(lastName)[0] || ''}`.toLocaleUpperCase()
-}
-
-function NavButton({ active, icon, label, onClick, children }: { active: boolean; icon: IconName; label: string; onClick: () => void; children: ReactNode }) {
-  return <button className={`nav-item ${active ? 'active' : ''}`} aria-label={label} onClick={onClick}><Icon name={icon} /><span>{children}</span>{active && <span className="nav-indicator" />}</button>
 }
 
 function StatCard({ label, value, detail, icon, tone }: { label: string; value: string; detail: string; icon: IconName; tone: string }) {
@@ -1099,7 +1052,7 @@ function ReviewDrawer({
   review: Review
   reasons?: string[]
   onClose: () => void
-  onDecision: (decision: ReviewDecision) => Promise<void>
+  onDecision: (decision: ReviewDecision, reason: string) => Promise<void>
 }) {
   const { t, i18n } = useTranslation()
   const locale = intlLocale(i18n.resolvedLanguage)
@@ -1107,6 +1060,7 @@ function ReviewDrawer({
   const [localError, setLocalError] = useState('')
   const [confirmDecision, setConfirmDecision] = useState(false)
   const [pendingDecision, setPendingDecision] = useState<ReviewDecision | null>(null)
+  const [decisionReason, setDecisionReason] = useState('')
   const [copied, setCopied] = useState(false)
 
   async function copyPaymentId() {
@@ -1128,7 +1082,7 @@ function ReviewDrawer({
     setBusy(true)
     setLocalError('')
     try {
-      await onDecision(decision)
+      await onDecision(decision, decisionReason.trim())
     } catch (cause) {
       setLocalError(errorMessage(cause))
     } finally {
@@ -1137,6 +1091,10 @@ function ReviewDrawer({
   }
 
   function requestDecision(decision: ReviewDecision) {
+    if (!decisionReason.trim()) {
+      setLocalError(t('reviews.reasonRequired'))
+      return
+    }
     setPendingDecision(decision)
     setConfirmDecision(true)
   }
@@ -1207,6 +1165,21 @@ function ReviewDrawer({
             </div>
             <div className="report-card">{review.report || t('reviews.reportPending')}</div>
           </section>
+
+          {(review.decision_history?.length || review.decision_reason) ? (
+            <section className="drawer-section">
+              <div className="drawer-section-title"><div><h3>{t('reviews.decisionHistory')}</h3></div></div>
+              <div className="decision-history-list">
+                {(review.decision_history ?? []).map((entry, index) => (
+                  <article className="decision-history-item" key={`${entry.created_at_unix_ms}-${index}`}>
+                    <div><strong>{t(entry.decision === 'approved' ? 'reviews.approve' : 'reviews.deny')}</strong><span>{entry.operator} · {formatDateTime(entry.created_at_unix_ms, locale)}</span></div>
+                    <p>{entry.reason}</p>
+                  </article>
+                ))}
+                {!review.decision_history?.length && review.decision_reason && <p className="report-card">{review.decision_reason}</p>}
+              </div>
+            </section>
+          ) : null}
         </div>
 
         {review.status !== 'closed' && (
@@ -1217,6 +1190,11 @@ function ReviewDrawer({
             </div>
             <div className="decision-buttons">
               {localError && <p className="form-error" role="alert">{localError}</p>}
+              <label className="decision-reason-field">
+                <span>{t('reviews.decisionReason')}</span>
+                <textarea value={decisionReason} maxLength={500} rows={3} onChange={(event) => setDecisionReason(event.target.value)} placeholder={t('reviews.decisionReasonPlaceholder')} />
+                <small>{decisionReason.length}/500</small>
+              </label>
               <button className="button button-secondary" disabled={busy || confirmDecision} onClick={() => requestDecision('denied')}><Icon name="close" /> {t('reviews.deny')}</button>
               <button className="button button-approve" disabled={busy || confirmDecision} onClick={() => requestDecision('approved')}><Icon name="check" /> {t('reviews.approve')}</button>
             </div>
@@ -1229,6 +1207,7 @@ function ReviewDrawer({
           <section className="decision-confirmation" role="dialog" aria-modal="true" aria-labelledby="decision-confirm-title">
             <span className="eyebrow">{t('reviews.confirmTitle')}</span>
             <h2 id="decision-confirm-title">{t('reviews.confirmMessage', { decision: pendingDecision === 'approved' ? t('reviews.approve') : t('reviews.deny') })}</h2>
+            <p className="decision-confirm-reason">{decisionReason.trim()}</p>
             <div className="decision-confirm-actions">
               <button className="button button-secondary" type="button" onClick={cancelDecision} disabled={busy}>{t('reviews.confirmCancel')}</button>
               <button className="button button-primary" type="button" onClick={executeDecision} disabled={busy}>{t('reviews.confirmAction')}</button>
@@ -1335,6 +1314,11 @@ function relativeTime(timestamp: number, locale: string, justNow: string) {
   if (seconds < 3600) return formatter.format(-Math.floor(seconds / 60), 'minute')
   if (seconds < 86400) return formatter.format(-Math.floor(seconds / 3600), 'hour')
   return formatter.format(-Math.floor(seconds / 86400), 'day')
+}
+
+function formatDateTime(timestamp: number, locale: string) {
+  if (!timestamp) return i18n.t('common.notAvailable')
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(timestamp))
 }
 
 type IconName = 'grid' | 'arrows' | 'inbox' | 'users' | 'dots' | 'chevron-right' | 'bell' | 'plus' | 'pulse' | 'check' | 'shield' | 'activity' | 'bolt' | 'arrow-right' | 'spark' | 'close' | 'refresh' | 'refresh-cw' | 'lock' | 'alert'

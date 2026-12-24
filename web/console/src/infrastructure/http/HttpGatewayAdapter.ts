@@ -6,9 +6,14 @@ type Fetcher = typeof fetch
 
 export class HttpGatewayAdapter implements PaymentGatewayPort {
   private readonly fetcher: Fetcher
+  private workspaceId = ''
 
   constructor(fetcher?: Fetcher) {
     this.fetcher = fetcher || ((input, init) => globalThis.fetch(input, init))
+  }
+
+  setWorkspaceId(workspaceId: string) {
+    this.workspaceId = workspaceId
   }
 
   async health() {
@@ -51,11 +56,11 @@ export class HttpGatewayAdapter implements PaymentGatewayPort {
     })
   }
 
-  decideReview(paymentId: string, decision: ReviewDecision, operator: string) {
+  decideReview(paymentId: string, decision: ReviewDecision, operator: string, reason: string) {
     return this.request<{ payment_id: string; status: string }>(`/v1/reviews/${encodeURIComponent(paymentId)}/decision`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ decision, operator }),
+      body: JSON.stringify({ decision, operator, reason }),
     })
   }
 
@@ -68,7 +73,13 @@ export class HttpGatewayAdapter implements PaymentGatewayPort {
   }
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
-    const response = await this.fetcher(path, { ...init, credentials: 'same-origin' })
+    let requestInit: RequestInit = { ...init, credentials: 'same-origin' }
+    if (this.workspaceId) {
+      const headers = new Headers(init?.headers)
+      headers.set('X-Workspace-ID', this.workspaceId)
+      requestInit = { ...requestInit, headers }
+    }
+    const response = await this.fetcher(path, requestInit)
     if (response.status === 401 && typeof window !== 'undefined') {
       window.dispatchEvent(new Event('flowstate:session-expired'))
     }
@@ -88,7 +99,10 @@ export class HttpGatewayAdapter implements PaymentGatewayPort {
     onEvent: (event: GatewayEvent) => void,
     onState: (state: ConnectionState) => void,
   ) {
-    const source = new EventSource(url)
+    const scopedUrl = this.workspaceId
+      ? `${url}${url.includes('?') ? '&' : '?'}workspace_id=${encodeURIComponent(this.workspaceId)}`
+      : url
+    const source = new EventSource(scopedUrl)
     onState('connecting')
     source.onopen = () => onState('connected')
     source.onerror = () => onState('disconnected')

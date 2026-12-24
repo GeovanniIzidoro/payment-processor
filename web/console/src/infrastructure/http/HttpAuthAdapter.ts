@@ -105,6 +105,7 @@ function readUser(value: unknown): AuthUser {
   const user = value.user
   if (
     typeof user.id !== 'string'
+    || typeof user.workspace_id !== 'string'
     || typeof user.first_name !== 'string'
     || typeof user.last_name !== 'string'
     || typeof user.email !== 'string'
@@ -115,6 +116,7 @@ function readUser(value: unknown): AuthUser {
   }
   return {
     id: user.id,
+    workspace_id: user.workspace_id,
     first_name: user.first_name,
     last_name: user.last_name,
     email: user.email,

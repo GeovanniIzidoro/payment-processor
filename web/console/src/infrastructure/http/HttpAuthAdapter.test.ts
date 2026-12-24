@@ -3,6 +3,7 @@ import { AuthRequestError, HttpAuthAdapter } from './HttpAuthAdapter'
 
 const user = {
   id: 'user-1',
+  workspace_id: 'workspace-1',
   first_name: 'Ada',
   last_name: 'Lovelace',
   email: 'ada@example.com',

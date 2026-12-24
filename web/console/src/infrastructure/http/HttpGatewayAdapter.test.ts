@@ -24,6 +24,30 @@ describe('HttpGatewayAdapter', () => {
     expect(fetcher).toHaveBeenCalledWith('/v1/accounts?limit=100', { credentials: 'same-origin' })
   })
 
+  it('scopes gateway requests to the active workspace', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ reviews: [] }), { status: 200 }))
+    const adapter = new HttpGatewayAdapter(fetcher)
+    adapter.setWorkspaceId('workspace-123')
+
+    await adapter.listReviews()
+
+    const [, init] = fetcher.mock.calls[0]
+    expect(new Headers(init?.headers).get('X-Workspace-ID')).toBe('workspace-123')
+  })
+
+  it('sends the operator justification with a review decision', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ payment_id: 'payment-1', status: 'approved' }), { status: 200 }))
+    const adapter = new HttpGatewayAdapter(fetcher)
+    adapter.setWorkspaceId('workspace-123')
+
+    await adapter.decideReview('payment-1', 'approved', 'operator', 'account verified')
+
+    const [url, init] = fetcher.mock.calls[0]
+    expect(url).toBe('/v1/reviews/payment-1/decision')
+    expect(new Headers(init?.headers).get('X-Workspace-ID')).toBe('workspace-123')
+    expect(JSON.parse(String(init?.body))).toEqual({ decision: 'approved', operator: 'operator', reason: 'account verified' })
+  })
+
   it('creates an account through the Gateway', async () => {
     const input: CreateAccountRequest = { owner_name: 'Primary account', currency: 'BRL' }
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
@@ -68,7 +92,7 @@ describe('HttpGatewayAdapter', () => {
     }), { status: 409 }))
     const adapter = new HttpGatewayAdapter(fetcher)
 
-    await expect(adapter.decideReview('payment-1', 'approved', 'operator'))
+    await expect(adapter.decideReview('payment-1', 'approved', 'operator', 'approved for testing'))
       .rejects.toThrow('review already decided')
   })
 
