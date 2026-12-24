@@ -120,6 +120,7 @@ func (s Server) ListReviews(ctx context.Context, req *ledgerv1.ListReviewsReques
 			AccountName:      r.AccountName,
 			Status:           r.Status,
 			Report:           r.Report,
+			ReportPtBr:       r.ReportPTBR,
 			Recommendation:   r.Recommendation,
 			Decision:         r.Decision,
 			DecidedBy:        r.DecideBy,

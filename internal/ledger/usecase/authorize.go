@@ -105,6 +105,7 @@ type ReviewEntry struct {
 	Currency         string
 	Status           string
 	Report           string
+	ReportPTBR       string
 	Recommendation   string
 	Decision         string
 	DecideBy         string

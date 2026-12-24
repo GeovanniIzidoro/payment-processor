@@ -46,6 +46,8 @@ func (r *OutboxRelay) Run(ctx context.Context) {
 	defer ticker.Stop()
 	gaugeTicker := time.NewTicker(5 * time.Second)
 	defer gaugeTicker.Stop()
+	retentionTicker := time.NewTicker(24 * time.Hour)
+	defer retentionTicker.Stop()
 
 	for {
 		select {
@@ -62,6 +64,13 @@ func (r *OutboxRelay) Run(ctx context.Context) {
 				outboxUnpublished.WithLabelValues().Set(float64(pending))
 			}
 			r.observeReviewQueue(ctx)
+		case <-retentionTicker.C:
+			if _, err := r.pool.Exec(ctx, `DELETE FROM outbox WHERE id IN (
+				SELECT id FROM outbox WHERE published_at < NOW() - INTERVAL '30 days'
+				ORDER BY published_at LIMIT 1000
+			)`); err != nil && ctx.Err() == nil {
+				r.logger.Error("failed to prune published outbox rows", "error", err)
+			}
 		}
 	}
 }

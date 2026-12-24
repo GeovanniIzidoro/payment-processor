@@ -19,7 +19,7 @@ type Advisor interface {
 
 type ReviewRepository interface {
 	MarkInvestigating(ctx context.Context, workspaceID, paymentID string) (bool, error)
-	Resolve(ctx context.Context, workspaceID, paymentID string, report, recommendation string) error
+	Resolve(ctx context.Context, workspaceID, paymentID string, report, reportPTBR, recommendation string) error
 }
 
 type ProgressPublisher interface {
@@ -78,7 +78,7 @@ func (inv *Investigator) Handle(ctx context.Context, c domain.PaymentCase) error
 		inv.step(ctx, c.WorkspaceID, c.PaymentID, "tool_call", entry)
 	}
 
-	if err := inv.reviews.Resolve(ctx, c.WorkspaceID, c.PaymentID, report.Summary, report.Recommendation); err != nil {
+	if err := inv.reviews.Resolve(ctx, c.WorkspaceID, c.PaymentID, report.Summary, report.SummaryPTBR, report.Recommendation); err != nil {
 		return fmt.Errorf("resolve review: %w", err)
 	}
 

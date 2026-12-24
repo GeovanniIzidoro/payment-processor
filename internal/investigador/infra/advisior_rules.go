@@ -95,6 +95,7 @@ func (a *RuleBasedAdvisor) Investigate(ctx context.Context, c domain.PaymentCase
 	return domain.Report{
 		PaymentID:      c.PaymentID,
 		Summary:        summary,
+		SummaryPTBR:    fmt.Sprintf("Pagamento %s: valor %d %s. Categoria %s. Sinais: %s. Padrões relacionados: %s. Recomendação: %s.", c.PaymentID, c.AmountCents, c.Currency, c.MerchantCategory, strings.Join(signals, ", "), firstLine(patterns), recommendation),
 		Recommendation: recommendation,
 		ToolTranscript: transcript,
 	}, nil

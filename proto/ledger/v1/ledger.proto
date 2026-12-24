@@ -44,6 +44,7 @@ message Review {
   string account_name = 14;
   string decision_reason = 15;
   repeated ReviewDecisionHistory decision_history = 16;
+  string report_pt_br = 17;
 }
 
 message ReviewDecisionHistory {

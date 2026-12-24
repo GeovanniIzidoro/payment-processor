@@ -75,13 +75,12 @@ func RegisterTools(g *genkit.Genkit, ledger ledgerv1.LedgerServiceClient, geo Ge
 
 			var sb strings.Builder
 			for _, entry := range resp.GetEntries() {
-				fmt.Fprintf(&sb, "payment=%s amount_cents=%d currency=%s status=%s mcc=%s ip=%s\n",
+				fmt.Fprintf(&sb, "payment=%s amount_cents=%d currency=%s status=%s mcc=%s\n",
 					entry.GetPaymentId(),
 					entry.GetAmountCents(),
 					entry.GetCurrency(),
 					entry.GetStatus(),
 					entry.GetMerchantCategory(),
-					entry.GetClientIp(),
 				)
 			}
 
@@ -90,16 +89,20 @@ func RegisterTools(g *genkit.Genkit, ledger ledgerv1.LedgerServiceClient, geo Ge
 	)
 
 	genkit.DefineTool(g, "geo_lookup",
-		"Resolves an IP address to a country code to check for impossible travel.",
+		"Resolves the current payment IP to a country code without exposing it in model-visible tool arguments.",
 		func(ctx *ai.ToolContext, in geoLookupInput) (string, error) {
-			code, err := geo.CountryCode(ctx, in.IP)
+			ip := in.IP
+			if ip == "" {
+				ip = contextdata.ClientIP(ctx)
+			}
+			code, err := geo.CountryCode(ctx, ip)
 			if err != nil {
 				return "", fmt.Errorf("geo lookup failed: %w", err)
 			}
 			if code == "ZZ" {
-				return fmt.Sprintf("ip %s is private or local; country is unavailable and must not be inferred", in.IP), nil
+				return "client IP is private or local; country is unavailable and must not be inferred", nil
 			}
-			return fmt.Sprintf("ip %s resolves to country %s", in.IP, code), nil
+			return fmt.Sprintf("client IP resolves to country %s", code), nil
 		})
 
 	genkit.DefineTool(g, "search_fraud_patterns",

@@ -97,7 +97,7 @@ func TestRegisterTools_GetAccountHistory(t *testing.T) {
 			"limit":      5,
 		})
 		require.NoError(t, err)
-		assert.Equal(t, "payment=pay_1 amount_cents=5000 currency=BRL status=approved mcc=electronics ip=192.168.1.1\n", out)
+		assert.Equal(t, "payment=pay_1 amount_cents=5000 currency=BRL status=approved mcc=electronics\n", out)
 	})
 
 	t.Run("returns error when ledger client fails", func(t *testing.T) {
@@ -146,7 +146,7 @@ func TestRegisterTools_GeoLookup(t *testing.T) {
 
 	out, err := tool.RunRaw(ctx, map[string]any{"ip": "203.0.113.1"})
 	require.NoError(t, err)
-	assert.Equal(t, "ip 203.0.113.1 resolves to country BR", out)
+	assert.Equal(t, "client IP resolves to country BR", out)
 }
 
 type patternStoreWithData struct{}

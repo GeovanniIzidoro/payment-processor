@@ -24,6 +24,13 @@ groups:
         annotations:
           summary: "Authentication email delivery failed"
           description: "Check SMTP configuration, credentials, and connectivity."
+      - alert: InvestigationEventsDeadLettered
+        expr: increase(investigator_events_total{outcome="dead_lettered"}[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Investigation events were moved to the dead-letter topic"
+          description: "Inspect payments.investigation.dlq and recover the event after fixing its cause."
       - alert: GatewayServerErrorRateHigh
         expr: sum(rate(gateway_http_request_duration_seconds_count{code=~"5.."}[5m])) / clamp_min(sum(rate(gateway_http_request_duration_seconds_count[5m])), 0.001) > 0.05
         for: 5m

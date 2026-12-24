@@ -300,9 +300,14 @@ func (r *Repository) ListAccounts(ctx context.Context, workspaceID string, limit
 
 func (r *Repository) ListReviews(ctx context.Context, workspaceID, status string, limit int) ([]usecase.ReviewEntry, error) {
 	rows, err := r.pool.Query(ctx,
-		`SELECT rv.payment_id, rv.status, rv.report, rv.recommendation, rv.decision,
+		`SELECT rv.payment_id, rv.status, rv.report, rv.report_pt_br, rv.recommendation, rv.decision,
 			rv.decided_by, rv.decision_reason, p.account_id, a.owner_name, p.amount_cents, p.currency,
-			p.merchant_category, p.risk_score, rv.created_at, rv.updated_at
+			p.merchant_category, p.risk_score, rv.created_at, rv.updated_at,
+			COALESCE((SELECT jsonb_agg(jsonb_build_object(
+				'decision', h.decision, 'operator', h.operator, 'reason', h.reason, 'created_at', h.created_at
+			) ORDER BY h.created_at, h.id)
+			FROM review_decision_history h
+			WHERE h.workspace_id = $1 AND h.payment_id = rv.payment_id), '[]'::jsonb)
 		FROM reviews rv
 		JOIN payments p ON p.id = rv.payment_id
 		JOIN accounts a ON a.id = p.account_id
@@ -318,36 +323,18 @@ func (r *Repository) ListReviews(ctx context.Context, workspaceID, status string
 	reviews := make([]usecase.ReviewEntry, 0)
 	for rows.Next() {
 		var review usecase.ReviewEntry
+		var historyJSON []byte
 		if err := rows.Scan(
-			&review.PaymentID, &review.Status, &review.Report, &review.Recommendation,
+			&review.PaymentID, &review.Status, &review.Report, &review.ReportPTBR, &review.Recommendation,
 			&review.Decision, &review.DecideBy, &review.DecisionReason, &review.AccountID, &review.AccountName, &review.AmountCents,
 			&review.Currency, &review.MerchantCategory, &review.RiskScore,
-			&review.CreatedAt, &review.UpdatedAt,
+			&review.CreatedAt, &review.UpdatedAt, &historyJSON,
 		); err != nil {
 			return nil, fmt.Errorf("scan review: %w", err)
 		}
-		historyRows, err := r.pool.Query(ctx, `
-			SELECT decision, operator, reason, created_at
-			FROM review_decision_history
-			WHERE workspace_id = $1 AND payment_id = $2
-			ORDER BY created_at, id
-		`, workspaceID, review.PaymentID)
-		if err != nil {
-			return nil, fmt.Errorf("query review decision history: %w", err)
+		if err := json.Unmarshal(historyJSON, &review.DecisionHistory); err != nil {
+			return nil, fmt.Errorf("decode review decision history: %w", err)
 		}
-		for historyRows.Next() {
-			var item usecase.DecisionHistoryEntry
-			if err := historyRows.Scan(&item.Decision, &item.Operator, &item.Reason, &item.CreatedAt); err != nil {
-				historyRows.Close()
-				return nil, fmt.Errorf("scan review decision history: %w", err)
-			}
-			review.DecisionHistory = append(review.DecisionHistory, item)
-		}
-		if err := historyRows.Err(); err != nil {
-			historyRows.Close()
-			return nil, fmt.Errorf("read review decision history: %w", err)
-		}
-		historyRows.Close()
 		reviews = append(reviews, review)
 	}
 	if err := rows.Err(); err != nil {

@@ -13,10 +13,19 @@ spec:
       labels:
         app: fraud
     spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: fraud
           image: payment-processor/fraud:local
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
           env:
             - name: GRPC_ADDR
               value: ":9002"

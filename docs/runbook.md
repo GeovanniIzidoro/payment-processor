@@ -96,6 +96,9 @@ FROM ledger_entries GROUP BY payment_id HAVING
 -- unpublished outbox rows, should stay near zero
 SELECT count(*) FROM outbox WHERE published_at IS NULL;
 
+-- published outbox rows are pruned after 30 days
+SELECT count(*) FROM outbox WHERE published_at < now() - interval '30 days';
+
 -- reviews and their state
 SELECT payment_id, status, left(report, 80) FROM reviews ORDER BY created_at DESC LIMIT 10;
 ```

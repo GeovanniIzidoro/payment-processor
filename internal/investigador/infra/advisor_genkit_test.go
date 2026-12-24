@@ -24,7 +24,7 @@ func TestGenkitAdvisorBuildsVerifiedReportAndTranscript(t *testing.T) {
 		}
 		return &ai.ModelResponse{
 			Request: &ai.ModelRequest{Messages: []*ai.Message{{Content: []*ai.Part{{ToolRequest: &ai.ToolRequest{Name: "geo_lookup", Input: map[string]any{"ip": "198.51.100.9"}}}, {ToolResponse: &ai.ToolResponse{Name: "geo_lookup", Output: "country GB"}}}}}},
-			Message: &ai.Message{Content: []*ai.Part{ai.NewTextPart(`{"summary":"foreign IP observed","recommendation":"escalate_to_human"}`)}},
+			Message: &ai.Message{Content: []*ai.Part{ai.NewTextPart(`{"summary":"foreign IP observed","summary_pt_br":"IP estrangeiro observado","recommendation":"escalate_to_human"}`)}},
 		}, nil
 	})
 	report, err := NewGenkitAdvisor(g, "test/mock").Investigate(ctx, domain.PaymentCase{PaymentID: "pay-gemini", AccountID: "acct", AmountCents: 7500, Currency: "BRL", Status: "manual_review"})
@@ -36,6 +36,9 @@ func TestGenkitAdvisorBuildsVerifiedReportAndTranscript(t *testing.T) {
 	}
 	if !strings.Contains(report.Summary, "Verified amount: BRL 75.00") || !strings.Contains(report.Summary, "foreign IP observed") {
 		t.Errorf("verified summary = %q", report.Summary)
+	}
+	if !strings.Contains(report.SummaryPTBR, "Valor verificado: BRL 75.00") || !strings.Contains(report.SummaryPTBR, "IP estrangeiro observado") {
+		t.Errorf("Portuguese summary = %q", report.SummaryPTBR)
 	}
 	if !strings.Contains(seenPrompt, `"amount_display":"BRL 75.00"`) {
 		t.Errorf("prompt did not include formatted authoritative amount: %q", seenPrompt)

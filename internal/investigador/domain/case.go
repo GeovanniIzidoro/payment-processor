@@ -27,6 +27,7 @@ const (
 type Report struct {
 	PaymentID      string
 	Summary        string
+	SummaryPTBR    string
 	Recommendation string
 
 	// ToolTranscript records every tool call made during the

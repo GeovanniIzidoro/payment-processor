@@ -318,6 +318,10 @@
     "translatedSummary": "Resumo para operação",
     "translatedSummaryIntro": "Com base nos sinais estruturados, a recomendação automatizada é {{recommendation}}.",
     "originalReport": "Texto original da investigação",
+    "reportLanguage": "Idioma do relatório",
+    "machineTranslated": "Tradução automática · PT-BR",
+    "originalLanguage": "Texto original · EN",
+    "translationUnavailable": "A tradução não está disponível; exibindo o texto original.",
     "riskSignals": {
       "fast_rules_passed": "Regras rápidas concluídas",
       "ml_score_confident": "Modelo de risco com resultado confiável",
@@ -374,6 +378,7 @@
     "approve": "Aprovar",
     "deny": "Recusar",
     "escalate": "Encaminhar",
+    "escalate_to_human": "Encaminhar para análise humana",
     "pending": "Pendente"
   },
   "status": {

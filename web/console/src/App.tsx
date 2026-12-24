@@ -1152,7 +1152,9 @@ function Detail({ label, value }: { label: string; value: string }) {
 }
 
 function InvestigationSummary({ review }: { review: Review }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const [selectedReportLanguage, setSelectedReportLanguage] = useState<'pt-BR' | 'en' | null>(null)
+  const reportLanguage = selectedReportLanguage ?? (i18n.resolvedLanguage === 'en' ? 'en' : 'pt-BR')
   const recommendation = review.recommendation
     ? t(`recommendation.${review.recommendation}`, { defaultValue: review.recommendation })
     : t('reviews.awaitingInvestigation')
@@ -1168,7 +1170,16 @@ function InvestigationSummary({ review }: { review: Review }) {
       <strong>{t('reviews.translatedSummary')}</strong>
       <p>{t('reviews.translatedSummaryIntro', { recommendation })}</p>
       {signals.length > 0 && <ul>{signals.map((signal) => <li key={signal}>{labelForSignal(signal)}</li>)}</ul>}
-      {review.report && <details><summary>{t('reviews.originalReport')}</summary><div className="report-card">{review.report}</div></details>}
+      {review.report && <section className="investigation-report" aria-label={t('reviews.report')}>
+        <div className="investigation-report-heading"><strong>{t('reviews.report')}</strong><div className="report-language-switch" role="group" aria-label={t('reviews.reportLanguage')}>
+          <button type="button" aria-pressed={reportLanguage === 'pt-BR'} onClick={() => setSelectedReportLanguage('pt-BR')}>PT-BR</button>
+          <button type="button" aria-pressed={reportLanguage === 'en'} onClick={() => setSelectedReportLanguage('en')}>EN</button>
+        </div></div>
+        <small className="report-translation-note">{reportLanguage === 'pt-BR' ? t('reviews.machineTranslated') : t('reviews.originalLanguage')}</small>
+        <div className="report-card">{reportLanguage === 'pt-BR' && review.report_pt_br ? review.report_pt_br : review.report}</div>
+        {reportLanguage === 'pt-BR' && !review.report_pt_br && <p className="muted-cell" role="status">{t('reviews.translationUnavailable')}</p>}
+        <details><summary>{t('reviews.originalReport')}</summary><div className="report-card">{review.report}</div></details>
+      </section>}
       {!review.report && signals.length === 0 && <p className="muted-cell">{t('reviews.reportPending')}</p>}
     </div>
   )

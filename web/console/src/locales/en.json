@@ -318,6 +318,10 @@
     "translatedSummary": "Operational summary",
     "translatedSummaryIntro": "Based on the structured signals, the automated recommendation is {{recommendation}}.",
     "originalReport": "Original investigation report",
+    "reportLanguage": "Report language",
+    "machineTranslated": "Machine translation · PT-BR",
+    "originalLanguage": "Original text · EN",
+    "translationUnavailable": "Translation is unavailable; showing the original text.",
     "riskSignals": {
       "fast_rules_passed": "Fast rules completed",
       "ml_score_confident": "Risk model returned a confident result",
@@ -374,6 +378,7 @@
     "approve": "Approve",
     "deny": "Deny",
     "escalate": "Escalate",
+    "escalate_to_human": "Escalate to human review",
     "pending": "Pending"
   },
   "status": {

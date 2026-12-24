@@ -358,6 +358,7 @@ func (h *Handler) listReviews(w http.ResponseWriter, r *http.Request) {
 		AccountName      string  `json:"account_name"`
 		Status           string  `json:"status"`
 		Report           string  `json:"report"`
+		ReportPtBr       string  `json:"report_pt_br"`
 		Recommendation   string  `json:"recommendation"`
 		Decision         string  `json:"decision"`
 		DecidedBy        string  `json:"decided_by"`
@@ -378,6 +379,7 @@ func (h *Handler) listReviews(w http.ResponseWriter, r *http.Request) {
 			AccountName:      rv.GetAccountName(),
 			Status:           rv.GetStatus(),
 			Report:           rv.GetReport(),
+			ReportPtBr:       rv.GetReportPtBr(),
 			Recommendation:   rv.GetRecommendation(),
 			Decision:         rv.GetDecision(),
 			DecidedBy:        rv.GetDecidedBy(),

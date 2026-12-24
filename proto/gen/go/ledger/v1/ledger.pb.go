@@ -191,6 +191,7 @@ type Review struct {
 	AccountName      string                   `protobuf:"bytes,14,opt,name=account_name,json=accountName,proto3" json:"account_name,omitempty"`
 	DecisionReason   string                   `protobuf:"bytes,15,opt,name=decision_reason,json=decisionReason,proto3" json:"decision_reason,omitempty"`
 	DecisionHistory  []*ReviewDecisionHistory `protobuf:"bytes,16,rep,name=decision_history,json=decisionHistory,proto3" json:"decision_history,omitempty"`
+	ReportPtBr       string                   `protobuf:"bytes,17,opt,name=report_pt_br,json=reportPtBr,proto3" json:"report_pt_br,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -335,6 +336,13 @@ func (x *Review) GetDecisionHistory() []*ReviewDecisionHistory {
 		return x.DecisionHistory
 	}
 	return nil
+}
+
+func (x *Review) GetReportPtBr() string {
+	if x != nil {
+		return x.ReportPtBr
+	}
+	return ""
 }
 
 type ReviewDecisionHistory struct {
@@ -1362,7 +1370,7 @@ const file_ledger_v1_ledger_proto_rawDesc = "" +
 	"\bcurrency\x18\x05 \x01(\tR\bcurrency\x12\x1b\n" +
 	"\tclient_ip\x18\x06 \x01(\tR\bclientIp\x12+\n" +
 	"\x11merchant_category\x18\a \x01(\tR\x10merchantCategory\x12!\n" +
-	"\fworkspace_id\x18\b \x01(\tR\vworkspaceId\"\xd7\x04\n" +
+	"\fworkspace_id\x18\b \x01(\tR\vworkspaceId\"\xf9\x04\n" +
 	"\x06Review\x12\x1d\n" +
 	"\n" +
 	"payment_id\x18\x01 \x01(\tR\tpaymentId\x12\x16\n" +
@@ -1384,7 +1392,9 @@ const file_ledger_v1_ledger_proto_rawDesc = "" +
 	"account_id\x18\r \x01(\tR\taccountId\x12!\n" +
 	"\faccount_name\x18\x0e \x01(\tR\vaccountName\x12'\n" +
 	"\x0fdecision_reason\x18\x0f \x01(\tR\x0edecisionReason\x12K\n" +
-	"\x10decision_history\x18\x10 \x03(\v2 .ledger.v1.ReviewDecisionHistoryR\x0fdecisionHistory\"\x94\x01\n" +
+	"\x10decision_history\x18\x10 \x03(\v2 .ledger.v1.ReviewDecisionHistoryR\x0fdecisionHistory\x12 \n" +
+	"\freport_pt_br\x18\x11 \x01(\tR\n" +
+	"reportPtBr\"\x94\x01\n" +
 	"\x15ReviewDecisionHistory\x12\x1a\n" +
 	"\bdecision\x18\x01 \x01(\tR\bdecision\x12\x1a\n" +
 	"\boperator\x18\x02 \x01(\tR\boperator\x12\x16\n" +

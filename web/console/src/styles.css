@@ -258,11 +258,7 @@ h1, h2, h3, p { margin: 0; }
 
 .review-panel { margin-bottom: 18px; }
 .review-panel .panel-heading { min-height: 62px; }
-.table-scroll { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--muted) var(--surface-muted); overscroll-behavior-inline: contain; }
-.table-scroll::-webkit-scrollbar, .sidebar::-webkit-scrollbar, .review-drawer::-webkit-scrollbar { width: 8px; height: 8px; }
-.table-scroll::-webkit-scrollbar-track, .sidebar::-webkit-scrollbar-track, .review-drawer::-webkit-scrollbar-track { background: var(--surface-muted); border-radius: 999px; }
-.table-scroll::-webkit-scrollbar-thumb, .sidebar::-webkit-scrollbar-thumb, .review-drawer::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 55%, transparent); border: 2px solid var(--surface-muted); border-radius: 999px; }
-.table-scroll::-webkit-scrollbar-thumb:hover, .sidebar::-webkit-scrollbar-thumb:hover, .review-drawer::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+.table-scroll { overflow-x: auto; overscroll-behavior-inline: contain; }
 table { width: 100%; border-collapse: collapse; text-align: left; }
 th { padding: 12px 18px; color: var(--muted); background: var(--surface-muted); font-size: 11px; font-weight: 700; letter-spacing: .55px; white-space: nowrap; }
 td { padding: 12px 18px; border-top: 1px solid var(--line-soft); color: var(--text-secondary); font-size: 13px; white-space: nowrap; }
@@ -424,6 +420,12 @@ td small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px
 .drawer-section-title h3 { color: var(--ink); font: 700 13px 'Manrope', sans-serif; }
 .drawer-section-title span:not(.stream-pill) { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
 .report-card { padding: 13px; border: 1px solid var(--line-soft); border-radius: 8px; color: var(--text-secondary); background: var(--surface-muted); font-size: 12px; line-height: 1.65; white-space: pre-wrap; }
+.investigation-report { display: grid; gap: 7px; margin-top: 12px; }
+.investigation-report-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.report-language-switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-muted); }
+.report-language-switch button { min-height: 25px; padding: 3px 9px; border: 0; border-radius: 999px; color: var(--muted); background: transparent; font-size: 10px; font-weight: 700; letter-spacing: .2px; }
+.report-language-switch button[aria-pressed='true'] { color: var(--ink); background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.report-translation-note { color: var(--muted); font-size: 10px; }
 .timeline { padding-left: 5px; }
 .timeline-item { position: relative; display: flex; gap: 11px; padding: 0 0 14px; }
 .timeline-item:not(:last-child)::before { position: absolute; top: 12px; bottom: -1px; left: 3px; width: 1px; background: var(--line); content: ''; }
@@ -1295,6 +1297,13 @@ td small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px
 }
 
 :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+
+/* Keep the native scrollbars consistent across page, dialogs and nested panels. */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 55%, transparent) var(--surface-muted); }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: var(--surface-muted); border-radius: 999px; }
+*::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 55%, transparent); border: 2px solid var(--surface-muted); border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover { background: var(--muted); }
 
 /* Visual system refinements */
 body { font-family: 'IBM Plex Sans Variable', 'Segoe UI', sans-serif; }

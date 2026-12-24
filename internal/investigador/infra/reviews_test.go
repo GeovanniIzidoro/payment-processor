@@ -40,10 +40,10 @@ func TestReviewRepositoryMarkInvestigating(t *testing.T) {
 
 func TestReviewRepositoryResolveOnlyUpdatesNonClosedReview(t *testing.T) {
 	db := &reviewDBStub{}
-	if err := NewReviewRepository(db).Resolve(context.Background(), "workspace-1", "pay-2", "report", "deny"); err != nil {
+	if err := NewReviewRepository(db).Resolve(context.Background(), "workspace-1", "pay-2", "report", "relatório", "deny"); err != nil {
 		t.Fatalf("Resolve() error = %v", err)
 	}
-	if !strings.Contains(db.query, "status <> 'closed'") || !strings.Contains(db.query, "p.workspace_id = $1") || len(db.args) != 4 || db.args[0] != "workspace-1" || db.args[1] != "pay-2" || db.args[2] != "report" || db.args[3] != "deny" {
+	if !strings.Contains(db.query, "status <> 'closed'") || !strings.Contains(db.query, "p.workspace_id = $1") || len(db.args) != 5 || db.args[0] != "workspace-1" || db.args[1] != "pay-2" || db.args[2] != "report" || db.args[3] != "relatório" || db.args[4] != "deny" {
 		t.Fatalf("unexpected resolve update: query=%q args=%#v", db.query, db.args)
 	}
 }
@@ -55,7 +55,7 @@ func TestReviewRepositoryWrapsDatabaseErrors(t *testing.T) {
 	if !errors.Is(err, wantErr) || !strings.Contains(err.Error(), "mark investigating") {
 		t.Fatalf("MarkInvestigating() error = %v, want wrapped DB error", err)
 	}
-	err = NewReviewRepository(db).Resolve(context.Background(), "workspace-1", "pay-3", "report", "approve")
+	err = NewReviewRepository(db).Resolve(context.Background(), "workspace-1", "pay-3", "report", "relatório", "approve")
 	if !errors.Is(err, wantErr) || !strings.Contains(err.Error(), "resolve review") {
 		t.Fatalf("Resolve() error = %v, want wrapped DB error", err)
 	}

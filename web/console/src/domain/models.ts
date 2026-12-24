@@ -54,6 +54,7 @@ export interface Review {
   account_name?: string
   status: string
   report: string
+  report_pt_br: string
   recommendation: string
   decision: string
   decided_by: string

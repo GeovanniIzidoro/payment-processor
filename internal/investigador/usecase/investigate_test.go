@@ -39,7 +39,7 @@ func (s *reviewStub) MarkInvestigating(_ context.Context, workspaceID, id string
 	return !s.notStarted, s.markErr
 }
 
-func (s *reviewStub) Resolve(_ context.Context, workspaceID, id, report, recommendation string) error {
+func (s *reviewStub) Resolve(_ context.Context, workspaceID, id, report, reportPTBR, recommendation string) error {
 	s.resolves++
 	s.resolvedWorkspaceID = workspaceID
 	s.resolvedID, s.report, s.recommendation = id, report, recommendation

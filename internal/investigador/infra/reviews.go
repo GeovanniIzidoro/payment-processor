@@ -39,12 +39,12 @@ func (r *ReviewRepository) MarkInvestigating(ctx context.Context, workspaceID, p
 
 // Resolve stores the final report and the recommendation. Closed
 // reviews are never touched: a human decision outranks a late agent.
-func (r *ReviewRepository) Resolve(ctx context.Context, workspaceID, paymentID, report, recommendation string) error {
+func (r *ReviewRepository) Resolve(ctx context.Context, workspaceID, paymentID, report, reportPTBR, recommendation string) error {
 	_, err := r.pool.Exec(ctx,
-		`UPDATE reviews SET status = 'resolved', report = $3,
-	        recommendation = $4, updated_at = now()
+		`UPDATE reviews SET status = 'resolved', report = $3, report_pt_br = $4,
+	        recommendation = $5, updated_at = now()
 		 WHERE payment_id = $2 AND status <> 'closed'
-		   AND EXISTS (SELECT 1 FROM payments p WHERE p.id = reviews.payment_id AND p.workspace_id = $1)`, workspaceID, paymentID, report, recommendation)
+		   AND EXISTS (SELECT 1 FROM payments p WHERE p.id = reviews.payment_id AND p.workspace_id = $1)`, workspaceID, paymentID, report, reportPTBR, recommendation)
 	if err != nil {
 		return fmt.Errorf("resolve review: %w", err)
 	}
