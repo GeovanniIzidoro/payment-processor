@@ -24,7 +24,7 @@ type decisionRepoStub struct {
 	applyCalls   int
 }
 
-func (r *decisionRepoStub) ReviewCase(_ context.Context, paymentID string) (ReviewCase, bool, error) {
+func (r *decisionRepoStub) ReviewCase(_ context.Context, _, paymentID string) (ReviewCase, bool, error) {
 	r.reviewCalls++
 	r.reviewCaseID = paymentID
 	return r.reviewCase, r.reviewFound, r.reviewCaseErr
@@ -52,7 +52,7 @@ func TestDecideReviewValidation(t *testing.T) {
 			processor := &paymentProcessorStub{}
 			authorizer := newTestAuthorizer(repo, &fraudScorerStub{}, processor)
 
-			_, err := authorizer.DecideReview(context.Background(), "pay-1", tt.decision, "alice")
+			_, err := authorizer.DecideReview(context.Background(), "workspace-1", "pay-1", tt.decision, "alice", "test reason")
 			if !errors.Is(err, ErrInvalidDecision) {
 				t.Fatalf("DecideReview() error = %v, want %v", err, ErrInvalidDecision)
 			}
@@ -98,7 +98,7 @@ func TestDecideReviewLookupErrorsAndPreconditions(t *testing.T) {
 			processor := &paymentProcessorStub{}
 			authorizer := newTestAuthorizer(&repo, &fraudScorerStub{}, processor)
 
-			_, err := authorizer.DecideReview(context.Background(), "pay-1", domain.StatusApproved, "alice")
+			_, err := authorizer.DecideReview(context.Background(), "workspace-1", "pay-1", domain.StatusApproved, "alice", "test reason")
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("DecideReview() error = %v, want %v", err, tt.wantErr)
 			}
@@ -189,7 +189,7 @@ func TestDecideReviewOutcomes(t *testing.T) {
 			processor := &paymentProcessorStub{}
 			authorizer := newTestAuthorizer(repo, &fraudScorerStub{}, processor)
 
-			got, err := authorizer.DecideReview(context.Background(), "pay-1", tt.decision, tt.operator)
+			got, err := authorizer.DecideReview(context.Background(), "workspace-1", "pay-1", tt.decision, tt.operator, "test decision reason")
 			if err != nil {
 				t.Fatalf("DecideReview() error = %v", err)
 			}
@@ -232,7 +232,7 @@ func TestDecideReviewProcessorAndApplyFailures(t *testing.T) {
 		processor := &paymentProcessorStub{err: procErr}
 		authorizer := newTestAuthorizer(repo, &fraudScorerStub{}, processor)
 
-		_, err := authorizer.DecideReview(context.Background(), "pay-1", domain.StatusApproved, "alice")
+		_, err := authorizer.DecideReview(context.Background(), "workspace-1", "pay-1", domain.StatusApproved, "alice", "test decision reason")
 		if !errors.Is(err, procErr) || !strings.Contains(err.Error(), "payment processor") {
 			t.Fatalf("DecideReview() error = %v, want wrapped processor error", err)
 		}
@@ -246,7 +246,7 @@ func TestDecideReviewProcessorAndApplyFailures(t *testing.T) {
 		repo := &decisionRepoStub{reviewFound: true, reviewCase: openCase, applyErr: applyErr}
 		authorizer := newTestAuthorizer(repo, &fraudScorerStub{}, &paymentProcessorStub{})
 
-		_, err := authorizer.DecideReview(context.Background(), "pay-1", domain.StatusDenied, "alice")
+		_, err := authorizer.DecideReview(context.Background(), "workspace-1", "pay-1", domain.StatusDenied, "alice", "test decision reason")
 		if !errors.Is(err, applyErr) || !strings.Contains(err.Error(), "apply decision") {
 			t.Fatalf("DecideReview() error = %v, want wrapped apply error", err)
 		}
@@ -256,7 +256,7 @@ func TestDecideReviewProcessorAndApplyFailures(t *testing.T) {
 		repo := &decisionRepoStub{reviewFound: true, reviewCase: openCase, applyApplied: false}
 		authorizer := newTestAuthorizer(repo, &fraudScorerStub{}, &paymentProcessorStub{})
 
-		_, err := authorizer.DecideReview(context.Background(), "pay-1", domain.StatusDenied, "alice")
+		_, err := authorizer.DecideReview(context.Background(), "workspace-1", "pay-1", domain.StatusDenied, "alice", "test decision reason")
 		if !errors.Is(err, ErrReviewAlreadyDecided) {
 			t.Fatalf("DecideReview() error = %v, want %v", err, ErrReviewAlreadyDecided)
 		}

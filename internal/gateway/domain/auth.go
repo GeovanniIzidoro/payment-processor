@@ -20,6 +20,7 @@ var (
 
 type User struct {
 	ID            string
+	WorkspaceID   string
 	FirstName     string
 	LastName      string
 	Email         string

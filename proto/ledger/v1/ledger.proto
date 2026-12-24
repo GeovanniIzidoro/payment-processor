@@ -24,6 +24,7 @@ message AuthorizeRequest {
   string currency = 5;
   string client_ip = 6;
   string merchant_category = 7;
+  string workspace_id = 8;
 }
 
 message Review {
@@ -41,6 +42,15 @@ message Review {
   string decided_by = 12;
   string account_id = 13;
   string account_name = 14;
+  string decision_reason = 15;
+  repeated ReviewDecisionHistory decision_history = 16;
+}
+
+message ReviewDecisionHistory {
+  string decision = 1;
+  string operator = 2;
+  string reason = 3;
+  int64 created_at_unix_ms = 4;
 }
 
 message Account {
@@ -53,10 +63,12 @@ message Account {
 message CreateAccountRequest {
   string owner_name = 1;
   string currency = 2;
+  string workspace_id = 3;
 }
 
 message ListAccountsRequest {
   int32 limit = 1;
+  string workspace_id = 2;
 }
 
 message ListAccountsResponse {
@@ -90,6 +102,7 @@ message AuthorizeResponse {
 message GetAccountHistoryRequest {
   string account_id = 1;
   int32 limit = 2;
+  string workspace_id = 3;
 }
 
 message HistoryEntry {
@@ -110,6 +123,7 @@ message ListReviewsRequest {
   // Optional filter: pending, investigating, or resolved.
   string status = 1;
   int32 limit = 2;
+  string workspace_id = 3;
 }
 
 message ListReviewsResponse {
@@ -120,10 +134,13 @@ message DecideReviewRequest {
   string payment_id = 1;
   string decision = 2; // approved or denied
   string operator = 3;
+  string workspace_id = 4;
+  string reason = 5;
 }
 
 message GetRecentPaymentsRequest {
   int32 limit = 1;
+  string workspace_id = 2;
 }
 
 message RecentPayment {

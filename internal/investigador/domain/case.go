@@ -4,6 +4,8 @@ import "time"
 
 // PaymentCase is the input assembled from the payment event.
 type PaymentCase struct {
+	WorkspaceID      string    `json:"workspace_id"`
+	TraceParent      string    `json:"traceparent"`
 	PaymentID        string    `json:"payment_id"`
 	AccountID        string    `json:"account_id"`
 	AmountCents      int64     `json:"amount_cents"`
@@ -33,8 +35,10 @@ type Report struct {
 }
 
 type ProgressStep struct {
-	PaymentID string    `json:"payment_id"`
-	Step      string    `json:"step"`
-	Detail    string    `json:"detail"`
-	At        time.Time `json:"at"`
+	WorkspaceID string    `json:"workspace_id"`
+	TraceParent string    `json:"traceparent"`
+	PaymentID   string    `json:"payment_id"`
+	Step        string    `json:"step"`
+	Detail      string    `json:"detail"`
+	At          time.Time `json:"at"`
 }

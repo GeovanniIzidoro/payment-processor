@@ -8,7 +8,10 @@ import (
 	"github.com/huncoding/payment-processor-course/internal/ledger/domain"
 )
 
-func (a *Authorizer) CreateAccount(ctx context.Context, ownerName, currency string) (AccountEntry, error) {
+func (a *Authorizer) CreateAccount(ctx context.Context, workspaceID, ownerName, currency string) (AccountEntry, error) {
+	if workspaceID == "" {
+		return AccountEntry{}, domain.ErrMissingWorkspace
+	}
 	ownerName = strings.TrimSpace(ownerName)
 	if ownerName == "" || utf8.RuneCountInString(ownerName) > 120 {
 		return AccountEntry{}, domain.ErrInvalidAccountName
@@ -24,9 +27,9 @@ func (a *Authorizer) CreateAccount(ctx context.Context, ownerName, currency stri
 		}
 	}
 
-	return a.repo.CreateAccount(ctx, ownerName, currency)
+	return a.repo.CreateAccount(ctx, workspaceID, ownerName, currency)
 }
 
-func (a *Authorizer) Accounts(ctx context.Context, limit int) ([]AccountEntry, error) {
-	return a.repo.ListAccounts(ctx, clampLimit(limit))
+func (a *Authorizer) Accounts(ctx context.Context, workspaceID string, limit int) ([]AccountEntry, error) {
+	return a.repo.ListAccounts(ctx, workspaceID, clampLimit(limit))
 }

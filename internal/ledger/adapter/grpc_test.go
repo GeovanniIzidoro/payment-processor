@@ -44,35 +44,37 @@ type repoStub struct {
 	applyErr      error
 }
 
-func (r *repoStub) FindIdempotencyKey(_ context.Context, _, _ string) (domain.Result, bool, bool, error) {
+func (r *repoStub) FindIdempotencyKey(_ context.Context, _, _, _ string) (domain.Result, bool, bool, error) {
 	return r.lookupResult, r.lookupFound, r.lookupClash, r.lookupErr
 }
+
+func (*repoStub) EnsureAccountAccess(context.Context, string, string, string) error { return nil }
 
 func (r *repoStub) PersistDecision(_ context.Context, _ usecase.PersistCommand) error {
 	return r.persistErr
 }
 
-func (r *repoStub) AccountHistory(_ context.Context, _ string, _ int) ([]usecase.HistoryEntry, error) {
+func (r *repoStub) AccountHistory(_ context.Context, _, _ string, _ int) ([]usecase.HistoryEntry, error) {
 	return r.historyRows, r.historyErr
 }
 
-func (r *repoStub) ListReviews(_ context.Context, _ string, _ int) ([]usecase.ReviewEntry, error) {
+func (r *repoStub) ListReviews(_ context.Context, _, _ string, _ int) ([]usecase.ReviewEntry, error) {
 	return r.reviewRows, r.reviewErr
 }
 
-func (r *repoStub) RecentPayments(_ context.Context, _ int) ([]usecase.PaymentEntry, error) {
+func (r *repoStub) RecentPayments(_ context.Context, _ string, _ int) ([]usecase.PaymentEntry, error) {
 	return r.recentRows, r.recentErr
 }
 
-func (r *repoStub) CreateAccount(_ context.Context, _, _ string) (usecase.AccountEntry, error) {
+func (r *repoStub) CreateAccount(_ context.Context, _, _, _ string) (usecase.AccountEntry, error) {
 	return r.createdAccount, r.createAccountErr
 }
 
-func (r *repoStub) ListAccounts(_ context.Context, _ int) ([]usecase.AccountEntry, error) {
+func (r *repoStub) ListAccounts(_ context.Context, _ string, _ int) ([]usecase.AccountEntry, error) {
 	return r.accountRows, r.accountsErr
 }
 
-func (r *repoStub) ReviewCase(_ context.Context, _ string) (usecase.ReviewCase, bool, error) {
+func (r *repoStub) ReviewCase(_ context.Context, _, _ string) (usecase.ReviewCase, bool, error) {
 	return r.reviewCase, r.reviewFound, r.reviewCaseErr
 }
 
@@ -225,6 +227,7 @@ func TestServerAuthorize(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			tt.req.WorkspaceId = "workspace-1"
 			srv := newTestServer(tt.repo, tt.fraud, &processorStub{})
 			resp, err := srv.Authorize(context.Background(), tt.req)
 			if tt.wantCode != codes.OK {
@@ -269,8 +272,9 @@ func TestServerGetAccountHistory(t *testing.T) {
 		}, &fraudStub{}, &processorStub{})
 
 		resp, err := srv.GetAccountHistory(context.Background(), &ledgerv1.GetAccountHistoryRequest{
-			AccountId: "acct-1",
-			Limit:     10,
+			AccountId:   "acct-1",
+			Limit:       10,
+			WorkspaceId: "workspace-1",
 		})
 		if err != nil {
 			t.Fatalf("GetAccountHistory() error = %v", err)
@@ -288,7 +292,7 @@ func TestServerGetAccountHistory(t *testing.T) {
 
 	t.Run("repository error returns Internal", func(t *testing.T) {
 		srv := newTestServer(&repoStub{historyErr: errors.New("query failed")}, &fraudStub{}, &processorStub{})
-		_, err := srv.GetAccountHistory(context.Background(), &ledgerv1.GetAccountHistoryRequest{AccountId: "acct-1"})
+		_, err := srv.GetAccountHistory(context.Background(), &ledgerv1.GetAccountHistoryRequest{AccountId: "acct-1", WorkspaceId: "workspace-1"})
 		if status.Code(err) != codes.Internal {
 			t.Fatalf("GetAccountHistory() code = %v, want Internal", status.Code(err))
 		}
@@ -300,12 +304,12 @@ func TestServerAccounts(t *testing.T) {
 	account := usecase.AccountEntry{AccountID: "c0f4b69f-ffb7-4bce-b4d2-cf4522b67ac6", OwnerName: "Primary account", Currency: "BRL", CreatedAt: created}
 	srv := newTestServer(&repoStub{createdAccount: account, accountRows: []usecase.AccountEntry{account}}, &fraudStub{}, &processorStub{})
 
-	createdAccount, err := srv.CreateAccount(context.Background(), &ledgerv1.CreateAccountRequest{OwnerName: "Primary account", Currency: "BRL"})
+	createdAccount, err := srv.CreateAccount(context.Background(), &ledgerv1.CreateAccountRequest{OwnerName: "Primary account", Currency: "BRL", WorkspaceId: "workspace-1"})
 	if err != nil || createdAccount.GetAccountId() != account.AccountID || createdAccount.GetOwnerName() != account.OwnerName || createdAccount.GetCurrency() != account.Currency || createdAccount.GetCreatedAtUnixMs() != created.UnixMilli() {
 		t.Fatalf("CreateAccount() = %+v, error = %v", createdAccount, err)
 	}
 
-	accounts, err := srv.ListAccounts(context.Background(), &ledgerv1.ListAccountsRequest{Limit: 25})
+	accounts, err := srv.ListAccounts(context.Background(), &ledgerv1.ListAccountsRequest{Limit: 25, WorkspaceId: "workspace-1"})
 	if err != nil || len(accounts.GetAccounts()) != 1 || accounts.GetAccounts()[0].GetAccountId() != account.AccountID {
 		t.Fatalf("ListAccounts() = %+v, error = %v", accounts, err)
 	}
@@ -313,7 +317,7 @@ func TestServerAccounts(t *testing.T) {
 
 func TestServerCreateAccountValidation(t *testing.T) {
 	srv := newTestServer(&repoStub{}, &fraudStub{}, &processorStub{})
-	_, err := srv.CreateAccount(context.Background(), &ledgerv1.CreateAccountRequest{OwnerName: "", Currency: "BRL"})
+	_, err := srv.CreateAccount(context.Background(), &ledgerv1.CreateAccountRequest{OwnerName: "", Currency: "BRL", WorkspaceId: "workspace-1"})
 	if status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("CreateAccount() code = %v, want InvalidArgument", status.Code(err))
 	}
@@ -344,7 +348,7 @@ func TestServerListReviews(t *testing.T) {
 			},
 		}, &fraudStub{}, &processorStub{})
 
-		resp, err := srv.ListReviews(context.Background(), &ledgerv1.ListReviewsRequest{Status: "resolved", Limit: 5})
+		resp, err := srv.ListReviews(context.Background(), &ledgerv1.ListReviewsRequest{Status: "resolved", Limit: 5, WorkspaceId: "workspace-1"})
 		if err != nil {
 			t.Fatalf("ListReviews() error = %v", err)
 		}
@@ -362,7 +366,7 @@ func TestServerListReviews(t *testing.T) {
 
 	t.Run("invalid status returns InvalidArgument", func(t *testing.T) {
 		srv := newTestServer(&repoStub{}, &fraudStub{}, &processorStub{})
-		_, err := srv.ListReviews(context.Background(), &ledgerv1.ListReviewsRequest{Status: "bogus"})
+		_, err := srv.ListReviews(context.Background(), &ledgerv1.ListReviewsRequest{Status: "bogus", WorkspaceId: "workspace-1"})
 		if status.Code(err) != codes.InvalidArgument {
 			t.Fatalf("ListReviews() code = %v, want InvalidArgument", status.Code(err))
 		}
@@ -426,6 +430,8 @@ func TestServerDecideReview(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			tt.req.WorkspaceId = "workspace-1"
+			tt.req.Reason = "decision reason"
 			srv := newTestServer(tt.repo, &fraudStub{}, &processorStub{})
 			resp, err := srv.DecideReview(context.Background(), tt.req)
 			if tt.wantCode != codes.OK {
@@ -465,7 +471,7 @@ func TestServerGetRecentPayments(t *testing.T) {
 			},
 		}, &fraudStub{}, &processorStub{})
 
-		resp, err := srv.GetRecentPayments(context.Background(), &ledgerv1.GetRecentPaymentsRequest{Limit: 5})
+		resp, err := srv.GetRecentPayments(context.Background(), &ledgerv1.GetRecentPaymentsRequest{Limit: 5, WorkspaceId: "workspace-1"})
 		if err != nil {
 			t.Fatalf("GetRecentPayments() error = %v", err)
 		}
@@ -483,7 +489,7 @@ func TestServerGetRecentPayments(t *testing.T) {
 
 	t.Run("repository error returns Internal", func(t *testing.T) {
 		srv := newTestServer(&repoStub{recentErr: errors.New("db error")}, &fraudStub{}, &processorStub{})
-		_, err := srv.GetRecentPayments(context.Background(), &ledgerv1.GetRecentPaymentsRequest{})
+		_, err := srv.GetRecentPayments(context.Background(), &ledgerv1.GetRecentPaymentsRequest{WorkspaceId: "workspace-1"})
 		if status.Code(err) != codes.Internal {
 			t.Fatalf("GetRecentPayments() code = %v, want Internal", status.Code(err))
 		}

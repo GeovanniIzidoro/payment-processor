@@ -43,13 +43,14 @@ type PaymentProcessor interface {
 }
 
 type Repository interface {
-	FindIdempotencyKey(ctx context.Context, key, requestHash string) (result domain.Result, found bool, conflict bool, err error)
+	FindIdempotencyKey(ctx context.Context, workspaceID, key, requestHash string) (result domain.Result, found bool, conflict bool, err error)
 	PersistDecision(ctx context.Context, cmd PersistCommand) error
-	CreateAccount(ctx context.Context, ownerName, currency string) (AccountEntry, error)
-	ListAccounts(ctx context.Context, limit int) ([]AccountEntry, error)
-	AccountHistory(ctx context.Context, accountID string, limit int) ([]HistoryEntry, error)
-	ListReviews(ctx context.Context, status string, limit int) ([]ReviewEntry, error)
-	RecentPayments(ctx context.Context, limit int) ([]PaymentEntry, error)
+	EnsureAccountAccess(ctx context.Context, workspaceID, accountID, currency string) error
+	CreateAccount(ctx context.Context, workspaceID, ownerName, currency string) (AccountEntry, error)
+	ListAccounts(ctx context.Context, workspaceID string, limit int) ([]AccountEntry, error)
+	AccountHistory(ctx context.Context, workspaceID, accountID string, limit int) ([]HistoryEntry, error)
+	ListReviews(ctx context.Context, workspaceID, status string, limit int) ([]ReviewEntry, error)
+	RecentPayments(ctx context.Context, workspaceID string, limit int) ([]PaymentEntry, error)
 
 	DecisionRepository
 }
@@ -107,27 +108,36 @@ type ReviewEntry struct {
 	Recommendation   string
 	Decision         string
 	DecideBy         string
+	DecisionReason   string
+	DecisionHistory  []DecisionHistoryEntry
 	MerchantCategory string
 	RiskScore        float64
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 }
 
-func (a *Authorizer) History(ctx context.Context, accountID string, limit int) ([]HistoryEntry, error) {
-	return a.repo.AccountHistory(ctx, accountID, clampLimit(limit))
+type DecisionHistoryEntry struct {
+	Decision  string
+	Operator  string
+	Reason    string
+	CreatedAt time.Time
 }
 
-func (a *Authorizer) Reviews(ctx context.Context, status string, limit int) ([]ReviewEntry, error) {
+func (a *Authorizer) History(ctx context.Context, workspaceID, accountID string, limit int) ([]HistoryEntry, error) {
+	return a.repo.AccountHistory(ctx, workspaceID, accountID, clampLimit(limit))
+}
+
+func (a *Authorizer) Reviews(ctx context.Context, workspaceID, status string, limit int) ([]ReviewEntry, error) {
 	switch status {
 	case "", "pending", "investigating", "resolved", "closed":
 	default:
 		return nil, fmt.Errorf("ledger: unknown review status %q", status)
 	}
-	return a.repo.ListReviews(ctx, status, clampLimit(limit))
+	return a.repo.ListReviews(ctx, workspaceID, status, clampLimit(limit))
 }
 
-func (a *Authorizer) Recent(ctx context.Context, limit int) ([]PaymentEntry, error) {
-	return a.repo.RecentPayments(ctx, clampLimit(limit))
+func (a *Authorizer) Recent(ctx context.Context, workspaceID string, limit int) ([]PaymentEntry, error) {
+	return a.repo.RecentPayments(ctx, workspaceID, clampLimit(limit))
 }
 
 func clampLimit(limit int) int {
@@ -141,6 +151,9 @@ func (a *Authorizer) Authorize(ctx context.Context, charge domain.Charge) (domai
 	if err := charge.Validate(); err != nil {
 		return domain.Result{}, err
 	}
+	if charge.WorkspaceID == "" {
+		return domain.Result{}, domain.ErrMissingWorkspace
+	}
 
 	if charge.OccurredAt.IsZero() {
 		charge.OccurredAt = time.Now().UTC()
@@ -148,7 +161,7 @@ func (a *Authorizer) Authorize(ctx context.Context, charge domain.Charge) (domai
 
 	requestHash := hashCharge(charge)
 
-	stored, found, conflict, err := a.repo.FindIdempotencyKey(ctx, charge.IdempotencyKey, requestHash)
+	stored, found, conflict, err := a.repo.FindIdempotencyKey(ctx, charge.WorkspaceID, charge.IdempotencyKey, requestHash)
 	if err != nil {
 		return domain.Result{}, err
 	}
@@ -160,6 +173,9 @@ func (a *Authorizer) Authorize(ctx context.Context, charge domain.Charge) (domai
 
 	if conflict {
 		return domain.Result{}, domain.ErrIdempotencyConflict
+	}
+	if err := a.repo.EnsureAccountAccess(ctx, charge.WorkspaceID, charge.AccountID, charge.Currency); err != nil {
+		return domain.Result{}, err
 	}
 
 	paymentID := uuid.NewString()
@@ -192,7 +208,7 @@ func (a *Authorizer) Authorize(ctx context.Context, charge domain.Charge) (domai
 
 func hashCharge(c domain.Charge) string {
 	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "%s|%s|%d|%s", c.AccountID, c.CardFingerprint, c.AmountCents, c.Currency)
+	_, _ = fmt.Fprintf(h, "%s|%s|%s|%d|%s", c.WorkspaceID, c.AccountID, c.CardFingerprint, c.AmountCents, c.Currency)
 	return hex.EncodeToString(h.Sum(nil))
 }
 

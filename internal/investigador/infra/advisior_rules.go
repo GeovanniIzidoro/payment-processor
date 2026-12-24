@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/firebase/genkit/go/genkit"
+	"github.com/huncoding/payment-processor-course/internal/investigador/contextdata"
 	"github.com/huncoding/payment-processor-course/internal/investigador/domain"
 )
 
@@ -23,6 +24,7 @@ func NewRuleBasedAdvisor(g *genkit.Genkit) *RuleBasedAdvisor {
 
 // Investigate implements domain.Advisor.
 func (a *RuleBasedAdvisor) Investigate(ctx context.Context, c domain.PaymentCase) (domain.Report, error) {
+	ctx = contextdata.WithWorkspaceID(ctx, c.WorkspaceID)
 	var transcript []string
 
 	call := func(tool string, args map[string]any) string {

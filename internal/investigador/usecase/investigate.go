@@ -6,7 +6,11 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/huncoding/payment-processor-course/internal/investigador/contextdata"
 	"github.com/huncoding/payment-processor-course/internal/investigador/domain"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 type Advisor interface {
@@ -14,8 +18,8 @@ type Advisor interface {
 }
 
 type ReviewRepository interface {
-	MarkInvestigating(ctx context.Context, paymentID string) error
-	Resolve(ctx context.Context, paymentID string, report, recommendation string) error
+	MarkInvestigating(ctx context.Context, workspaceID, paymentID string) error
+	Resolve(ctx context.Context, workspaceID, paymentID string, report, recommendation string) error
 }
 
 type ProgressPublisher interface {
@@ -45,14 +49,18 @@ func NewInvestigator(advisor Advisor, reviews ReviewRepository, progress Progres
 }
 
 func (inv *Investigator) Handle(ctx context.Context, c domain.PaymentCase) error {
+	ctx, span := otel.Tracer("investigator").Start(ctx, "investigator.handle")
+	defer span.End()
+	span.SetAttributes(attribute.String("payment.id", c.PaymentID), attribute.String("workspace.id", c.WorkspaceID))
+	ctx = contextdata.WithWorkspaceID(ctx, c.WorkspaceID)
 	if c.Status != "manual_review" {
 		return nil
 	}
 
-	inv.step(ctx, c.PaymentID, "investigation_started",
+	inv.step(ctx, c.WorkspaceID, c.PaymentID, "investigation_started",
 		fmt.Sprintf("amount %d %s at merchant category %s", c.AmountCents, c.Currency, c.MerchantCategory))
 
-	if err := inv.reviews.MarkInvestigating(ctx, c.PaymentID); err != nil {
+	if err := inv.reviews.MarkInvestigating(ctx, c.WorkspaceID, c.PaymentID); err != nil {
 		return fmt.Errorf("mark payment as investigating: %w", err)
 	}
 
@@ -62,14 +70,14 @@ func (inv *Investigator) Handle(ctx context.Context, c domain.PaymentCase) error
 	}
 
 	for _, entry := range report.ToolTranscript {
-		inv.step(ctx, c.PaymentID, "tool_call", entry)
+		inv.step(ctx, c.WorkspaceID, c.PaymentID, "tool_call", entry)
 	}
 
-	if err := inv.reviews.Resolve(ctx, c.PaymentID, report.Summary, report.Recommendation); err != nil {
+	if err := inv.reviews.Resolve(ctx, c.WorkspaceID, c.PaymentID, report.Summary, report.Recommendation); err != nil {
 		return fmt.Errorf("resolve review: %w", err)
 	}
 
-	inv.step(ctx, c.PaymentID, "investigation_completed", fmt.Sprintf(
+	inv.step(ctx, c.WorkspaceID, c.PaymentID, "investigation_completed", fmt.Sprintf(
 		"recommendation: %s", report.Recommendation))
 
 	for _, n := range inv.notifiers {
@@ -81,8 +89,10 @@ func (inv *Investigator) Handle(ctx context.Context, c domain.PaymentCase) error
 	return nil
 }
 
-func (inv *Investigator) step(ctx context.Context, paymentID string, step string, detail string) {
-	err := inv.progress.Publish(ctx, domain.ProgressStep{PaymentID: paymentID, Step: step, Detail: detail, At: time.Now().UTC()})
+func (inv *Investigator) step(ctx context.Context, workspaceID, paymentID string, step string, detail string) {
+	carrier := propagation.MapCarrier{}
+	otel.GetTextMapPropagator().Inject(ctx, carrier)
+	err := inv.progress.Publish(ctx, domain.ProgressStep{WorkspaceID: workspaceID, TraceParent: carrier.Get("traceparent"), PaymentID: paymentID, Step: step, Detail: detail, At: time.Now().UTC()})
 	if err != nil {
 		inv.logger.Error("failed to publish progress step", slog.String("paymentID", paymentID), slog.String("step", step), slog.String("detail", detail), slog.Any("error", err))
 	}

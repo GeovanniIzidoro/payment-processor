@@ -25,10 +25,11 @@ func NewReviewRepository(pool reviewDB) *ReviewRepository {
 }
 
 // MarkInvestigating flips the review to investigating.
-func (r *ReviewRepository) MarkInvestigating(ctx context.Context, paymentID string) error {
+func (r *ReviewRepository) MarkInvestigating(ctx context.Context, workspaceID, paymentID string) error {
 	_, err := r.pool.Exec(ctx,
 		`UPDATE reviews SET status = 'investigating', updated_at = now()
-		 WHERE payment_id = $1 AND status = 'pending'`, paymentID)
+		 WHERE payment_id = $2 AND status = 'pending'
+		   AND EXISTS (SELECT 1 FROM payments p WHERE p.id = reviews.payment_id AND p.workspace_id = $1)`, workspaceID, paymentID)
 	if err != nil {
 		return fmt.Errorf("mark investigating: %w", err)
 	}
@@ -37,11 +38,12 @@ func (r *ReviewRepository) MarkInvestigating(ctx context.Context, paymentID stri
 
 // Resolve stores the final report and the recommendation. Closed
 // reviews are never touched: a human decision outranks a late agent.
-func (r *ReviewRepository) Resolve(ctx context.Context, paymentID, report, recommendation string) error {
+func (r *ReviewRepository) Resolve(ctx context.Context, workspaceID, paymentID, report, recommendation string) error {
 	_, err := r.pool.Exec(ctx,
-		`UPDATE reviews SET status = 'resolved', report = $2,
-		        recommendation = $3, updated_at = now()
-		 WHERE payment_id = $1 AND status <> 'closed'`, paymentID, report, recommendation)
+		`UPDATE reviews SET status = 'resolved', report = $3,
+	        recommendation = $4, updated_at = now()
+		 WHERE payment_id = $2 AND status <> 'closed'
+		   AND EXISTS (SELECT 1 FROM payments p WHERE p.id = reviews.payment_id AND p.workspace_id = $1)`, workspaceID, paymentID, report, recommendation)
 	if err != nil {
 		return fmt.Errorf("resolve review: %w", err)
 	}

@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,8 +38,8 @@ var (
 // EventStreamer delivers live events: per payment for case detail
 // screens and globally for the live feed.
 type EventStreamer interface {
-	Subscribe(paymentID string) (ch <-chan []byte, cancel func())
-	SubscribeAll() (ch <-chan infra.Event, cancel func())
+	Subscribe(workspaceID, paymentID string) (ch <-chan []byte, cancel func())
+	SubscribeAll(workspaceID string) (ch <-chan infra.Event, cancel func())
 }
 
 // Handler exposes the HTTP API.
@@ -70,6 +71,8 @@ func (h *Handler) Routes() http.Handler {
 		instrumented("/v1/accounts", h.listAccounts))
 	mux.HandleFunc("POST /v1/accounts",
 		instrumented("/v1/accounts", h.createAccount))
+	mux.HandleFunc("GET /v1/accounts/{account_id}/history",
+		instrumented("/v1/accounts/history", h.accountHistory))
 	mux.HandleFunc("GET /v1/payments/recent",
 		instrumented("/v1/payments/recent", h.recentPayments))
 	mux.HandleFunc("GET /v1/reviews",
@@ -118,11 +121,24 @@ func accountPayload(account *ledgerv1.Account) accountResponse {
 	}
 }
 
+func reviewHistoryPayload(items []*ledgerv1.ReviewDecisionHistory) []any {
+	out := make([]any, 0, len(items))
+	for _, item := range items {
+		out = append(out, map[string]any{
+			"decision":           item.GetDecision(),
+			"operator":           item.GetOperator(),
+			"reason":             item.GetReason(),
+			"created_at_unix_ms": item.GetCreatedAtUnixMs(),
+		})
+	}
+	return out
+}
+
 func (h *Handler) listAccounts(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
 	defer cancel()
 
-	resp, err := h.ledger.ListAccounts(ctx, &ledgerv1.ListAccountsRequest{Limit: queryLimit(r)}, grpc.WaitForReady(true))
+	resp, err := h.ledger.ListAccounts(ctx, &ledgerv1.ListAccountsRequest{Limit: queryLimit(r), WorkspaceId: authenticatedWorkspace(r.Context())}, grpc.WaitForReady(true))
 	if err != nil {
 		h.writeGRPCError(w, err)
 		return
@@ -147,14 +163,30 @@ func (h *Handler) createAccount(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
 	defer cancel()
 	account, err := h.ledger.CreateAccount(ctx, &ledgerv1.CreateAccountRequest{
-		OwnerName: request.OwnerName,
-		Currency:  request.Currency,
+		OwnerName:   request.OwnerName,
+		Currency:    request.Currency,
+		WorkspaceId: authenticatedWorkspace(r.Context()),
 	}, grpc.WaitForReady(true))
 	if err != nil {
 		h.writeGRPCError(w, err)
 		return
 	}
 	h.writeJSON(w, http.StatusCreated, accountPayload(account))
+}
+
+func (h *Handler) accountHistory(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
+	defer cancel()
+	resp, err := h.ledger.GetAccountHistory(ctx, &ledgerv1.GetAccountHistoryRequest{
+		AccountId:   r.PathValue("account_id"),
+		Limit:       queryLimit(r),
+		WorkspaceId: authenticatedWorkspace(r.Context()),
+	}, grpc.WaitForReady(true))
+	if err != nil {
+		h.writeGRPCError(w, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"entries": resp.GetEntries()})
 }
 
 func (h *Handler) createPayment(w http.ResponseWriter, r *http.Request) {
@@ -181,6 +213,7 @@ func (h *Handler) createPayment(w http.ResponseWriter, r *http.Request) {
 		Currency:         req.Currency,
 		ClientIp:         clientIP(r),
 		MerchantCategory: req.MerchantCategory,
+		WorkspaceId:      authenticatedWorkspace(r.Context()),
 	}, grpc.WaitForReady(true))
 	if err != nil {
 		h.writeGRPCError(w, err)
@@ -219,7 +252,7 @@ func (h *Handler) streamReview(w http.ResponseWriter, r *http.Request) {
 	_, _ = fmt.Fprint(w, ": connected\n\n")
 	flusher.Flush()
 
-	events, cancel := h.streams.Subscribe(paymentID)
+	events, cancel := h.streams.Subscribe(authenticatedWorkspace(r.Context()), paymentID)
 	defer cancel()
 
 	heartbeat := time.NewTicker(sseHeartbeatInterval)
@@ -264,7 +297,7 @@ func (h *Handler) streamAll(w http.ResponseWriter, r *http.Request) {
 	_, _ = fmt.Fprint(w, ": connected\n\n")
 	flusher.Flush()
 
-	events, cancel := h.streams.SubscribeAll()
+	events, cancel := h.streams.SubscribeAll(authenticatedWorkspace(r.Context()))
 	defer cancel()
 
 	heartbeat := time.NewTicker(sseHeartbeatInterval)
@@ -297,8 +330,9 @@ func (h *Handler) listReviews(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	resp, err := h.ledger.ListReviews(ctx, &ledgerv1.ListReviewsRequest{
-		Status: r.URL.Query().Get("status"),
-		Limit:  queryLimit(r),
+		Status:      r.URL.Query().Get("status"),
+		Limit:       queryLimit(r),
+		WorkspaceId: authenticatedWorkspace(r.Context()),
 	}, grpc.WaitForReady(true))
 	if err != nil {
 		h.writeGRPCError(w, err)
@@ -314,6 +348,8 @@ func (h *Handler) listReviews(w http.ResponseWriter, r *http.Request) {
 		Recommendation   string  `json:"recommendation"`
 		Decision         string  `json:"decision"`
 		DecidedBy        string  `json:"decided_by"`
+		DecisionReason   string  `json:"decision_reason"`
+		DecisionHistory  []any   `json:"decision_history"`
 		AmountCents      int64   `json:"amount_cents"`
 		Currency         string  `json:"currency"`
 		MerchantCategory string  `json:"merchant_category"`
@@ -332,6 +368,8 @@ func (h *Handler) listReviews(w http.ResponseWriter, r *http.Request) {
 			Recommendation:   rv.GetRecommendation(),
 			Decision:         rv.GetDecision(),
 			DecidedBy:        rv.GetDecidedBy(),
+			DecisionReason:   rv.GetDecisionReason(),
+			DecisionHistory:  reviewHistoryPayload(rv.GetDecisionHistory()),
 			AmountCents:      rv.GetAmountCents(),
 			Currency:         rv.GetCurrency(),
 			MerchantCategory: rv.GetMerchantCategory(),
@@ -354,6 +392,7 @@ func (h *Handler) decideReview(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Decision string `json:"decision"`
 		Operator string `json:"operator"`
+		Reason   string `json:"reason"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
 		h.writeError(w, http.StatusBadRequest, "invalid json body")
@@ -362,14 +401,21 @@ func (h *Handler) decideReview(w http.ResponseWriter, r *http.Request) {
 	if user, ok := authenticatedUser(r.Context()); ok {
 		req.Operator = user.FirstName + " " + user.LastName
 	}
+	req.Reason = strings.TrimSpace(req.Reason)
+	if req.Reason == "" || len([]rune(req.Reason)) > 500 {
+		h.writeError(w, http.StatusBadRequest, "decision reason is required and must be at most 500 characters")
+		return
+	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
 	defer cancel()
 
 	resp, err := h.ledger.DecideReview(ctx, &ledgerv1.DecideReviewRequest{
-		PaymentId: paymentID,
-		Decision:  req.Decision,
-		Operator:  req.Operator,
+		PaymentId:   paymentID,
+		Decision:    req.Decision,
+		Operator:    req.Operator,
+		WorkspaceId: authenticatedWorkspace(r.Context()),
+		Reason:      req.Reason,
 	}, grpc.WaitForReady(true))
 	if err != nil {
 		h.writeGRPCError(w, err)
@@ -389,7 +435,8 @@ func (h *Handler) recentPayments(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	resp, err := h.ledger.GetRecentPayments(ctx, &ledgerv1.GetRecentPaymentsRequest{
-		Limit: queryLimit(r),
+		Limit:       queryLimit(r),
+		WorkspaceId: authenticatedWorkspace(r.Context()),
 	}, grpc.WaitForReady(true))
 	if err != nil {
 		h.writeGRPCError(w, err)

@@ -11,9 +11,11 @@ import (
 	"github.com/huncoding/payment-processor-course/internal/ledger/usecase"
 	"github.com/huncoding/payment-processor-course/internal/platform/kafka"
 	"github.com/jackc/pgx/v5"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
 )
 
-func (r *Repository) ReviewCase(ctx context.Context, paymentID string) (usecase.ReviewCase, bool, error) {
+func (r *Repository) ReviewCase(ctx context.Context, workspaceID, paymentID string) (usecase.ReviewCase, bool, error) {
 	var c usecase.ReviewCase
 	err := r.pool.QueryRow(ctx,
 		`SELECT rv.payment_id, rv.status, rv.recommendation,
@@ -21,7 +23,7 @@ func (r *Repository) ReviewCase(ctx context.Context, paymentID string) (usecase.
 			p.currency, p.merchant_category, p.client_ip
 	FROM reviews rv
 	JOIN payments p ON p.id = rv.payment_id
-	WHERE rv.payment_id = $1`, paymentID).
+	WHERE p.workspace_id = $1 AND rv.payment_id = $2`, workspaceID, paymentID).
 		Scan(&c.PaymentID, &c.ReviewStatus, &c.Recommendation,
 			&c.AccountID, &c.CardFingerprint, &c.AmountCents,
 			&c.Currency, &c.MerchantCategory, &c.ClientIP)
@@ -45,16 +47,23 @@ func (r *Repository) ApplyDecision(ctx context.Context, cmd usecase.DecisionComm
 
 	tag, err := tx.Exec(ctx,
 		`UPDATE reviews
-		SET status = 'closed', decision = $2, decided_by = $3,
-			decided_at = $4, updated_at = now()
-		WHERE payment_id = $1 AND status <> 'closed'`,
-		cmd.PaymentID, cmd.Decision, cmd.Operator, cmd.DecideAt)
+		SET status = 'closed', decision = $3, decided_by = $4,
+			decision_reason = $5, decided_at = $6, updated_at = now()
+		WHERE payment_id = $2 AND status <> 'closed'
+		  AND EXISTS (SELECT 1 FROM payments p WHERE p.id = reviews.payment_id AND p.workspace_id = $1)`,
+		cmd.WorkspaceID, cmd.PaymentID, cmd.Decision, cmd.Operator, cmd.Reason, cmd.DecideAt)
 	if err != nil {
 		return false, fmt.Errorf("update review case: %w", err)
 	}
 
 	if tag.RowsAffected() == 0 {
 		return false, nil
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO review_decision_history (workspace_id, payment_id, decision, operator, reason, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6)
+	`, cmd.WorkspaceID, cmd.PaymentID, cmd.Decision, cmd.Operator, cmd.Reason, cmd.DecideAt); err != nil {
+		return false, fmt.Errorf("insert decision history: %w", err)
 	}
 
 	_, err = tx.Exec(ctx,
@@ -87,10 +96,13 @@ func (r *Repository) ApplyDecision(ctx context.Context, cmd usecase.DecisionComm
 	}
 
 	step, err := json.Marshal(map[string]any{
-		"payment_id": cmd.PaymentID,
-		"step":       "human_decision",
-		"detail":     fmt.Sprintf("%s by %s", cmd.Decision, cmd.Operator),
-		"at":         cmd.DecideAt,
+		"workspace_id": cmd.WorkspaceID,
+		"payment_id":   cmd.PaymentID,
+		"step":         "human_decision",
+		"detail":       fmt.Sprintf("%s by %s", cmd.Decision, cmd.Operator),
+		"at":           cmd.DecideAt,
+		"reason":       cmd.Reason,
+		"traceparent":  traceparent(ctx),
 	})
 	if err != nil {
 		return false, fmt.Errorf("marshal decision step: %w", err)
@@ -107,16 +119,17 @@ func (r *Repository) ApplyDecision(ctx context.Context, cmd usecase.DecisionComm
 
 func (r *Repository) decisionPaymentEvent(ctx context.Context, tx pgx.Tx, cmd usecase.DecisionCommand) ([]byte, error) {
 	var event map[string]any
-	row := tx.QueryRow(ctx, `SELECT account_id, amount_cents, currency, risk_score, client_ip, merchant_category FROM payments WHERE id = $1`, cmd.PaymentID)
+	row := tx.QueryRow(ctx, `SELECT workspace_id::text, account_id, amount_cents, currency, risk_score, client_ip, merchant_category FROM payments WHERE id = $1 AND workspace_id = $2`, cmd.PaymentID, cmd.WorkspaceID)
 
-	var accountID, currency, clientIP, mcc string
+	var workspaceID, accountID, currency, clientIP, mcc string
 	var amountCents int64
 	var riskScore float64
-	if err := row.Scan(&accountID, &amountCents, &currency, &riskScore, &clientIP, &mcc); err != nil {
+	if err := row.Scan(&workspaceID, &accountID, &amountCents, &currency, &riskScore, &clientIP, &mcc); err != nil {
 		return nil, fmt.Errorf("load payment: %w", err)
 	}
 
 	event = map[string]any{
+		"workspace_id":      workspaceID,
 		"payment_id":        cmd.PaymentID,
 		"account_id":        accountID,
 		"amount_cents":      amountCents,
@@ -127,6 +140,7 @@ func (r *Repository) decisionPaymentEvent(ctx context.Context, tx pgx.Tx, cmd us
 		"client_ip":         clientIP,
 		"merchant_category": mcc,
 		"occurred_at":       cmd.DecideAt,
+		"traceparent":       traceparent(ctx),
 	}
 	payload, err := json.Marshal(event)
 	if err != nil {
@@ -134,4 +148,10 @@ func (r *Repository) decisionPaymentEvent(ctx context.Context, tx pgx.Tx, cmd us
 	}
 
 	return payload, nil
+}
+
+func traceparent(ctx context.Context) string {
+	carrier := propagation.MapCarrier{}
+	otel.GetTextMapPropagator().Inject(ctx, carrier)
+	return carrier.Get("traceparent")
 }

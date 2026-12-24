@@ -11,8 +11,9 @@ import (
 
 // Event carries a tagged raw payload for global stream subscribers.
 type Event struct {
-	Kind    string
-	Payload []byte
+	WorkspaceID string
+	Kind        string
+	Payload     []byte
 }
 
 // EventHub fans out Kafka messages to in-memory per-payment and global subscribers.
@@ -20,27 +21,30 @@ type EventHub struct {
 	logger *slog.Logger
 
 	mu     sync.RWMutex
-	subs   map[string]map[chan []byte]struct{}
-	global map[chan Event]struct{}
+	subs   map[string]map[string]map[chan []byte]struct{}
+	global map[chan Event]string
 }
 
 func NewEventHub(logger *slog.Logger) *EventHub {
 	return &EventHub{
 		logger: logger,
-		subs:   make(map[string]map[chan []byte]struct{}),
-		global: make(map[chan Event]struct{}),
+		subs:   make(map[string]map[string]map[chan []byte]struct{}),
+		global: make(map[chan Event]string),
 	}
 }
 
-func (h *EventHub) Subscribe(paymentID string) (<-chan []byte, func()) {
+func (h *EventHub) Subscribe(workspaceID, paymentID string) (<-chan []byte, func()) {
 	// Buffer absorbs bursts so slow clients do not stall dispatch.
 	ch := make(chan []byte, 64)
 
 	h.mu.Lock()
-	if _, ok := h.subs[paymentID]; !ok {
-		h.subs[paymentID] = make(map[chan []byte]struct{})
+	if _, ok := h.subs[workspaceID]; !ok {
+		h.subs[workspaceID] = make(map[string]map[chan []byte]struct{})
 	}
-	h.subs[paymentID][ch] = struct{}{}
+	if _, ok := h.subs[workspaceID][paymentID]; !ok {
+		h.subs[workspaceID][paymentID] = make(map[chan []byte]struct{})
+	}
+	h.subs[workspaceID][paymentID][ch] = struct{}{}
 	h.mu.Unlock()
 
 	var once sync.Once
@@ -48,10 +52,13 @@ func (h *EventHub) Subscribe(paymentID string) (<-chan []byte, func()) {
 		// sync.Once prevents panic if callers invoke cancel multiple times.
 		once.Do(func() {
 			h.mu.Lock()
-			if set, ok := h.subs[paymentID]; ok {
+			if set, ok := h.subs[workspaceID][paymentID]; ok {
 				delete(set, ch)
 				if len(set) == 0 {
-					delete(h.subs, paymentID)
+					delete(h.subs[workspaceID], paymentID)
+				}
+				if len(h.subs[workspaceID]) == 0 {
+					delete(h.subs, workspaceID)
 				}
 			}
 			h.mu.Unlock()
@@ -64,11 +71,11 @@ func (h *EventHub) Subscribe(paymentID string) (<-chan []byte, func()) {
 	return ch, cancel
 }
 
-func (h *EventHub) SubscribeAll() (<-chan Event, func()) {
+func (h *EventHub) SubscribeAll(workspaceID string) (<-chan Event, func()) {
 	ch := make(chan Event, 64)
 
 	h.mu.Lock()
-	h.global[ch] = struct{}{}
+	h.global[ch] = workspaceID
 	h.mu.Unlock()
 
 	var once sync.Once
@@ -110,29 +117,38 @@ func (h *EventHub) DispatchForTest(kind string, payload []byte) {
 func (h *EventHub) dispatch(kind string, payload []byte) {
 	// Extract only payment_id to stay decoupled from full event schemas.
 	var probe struct {
-		PaymentID string `json:"payment_id"`
+		WorkspaceID string `json:"workspace_id"`
+		PaymentID   string `json:"payment_id"`
 	}
 
 	if err := json.Unmarshal(payload, &probe); err != nil {
 		h.logger.Error("failed to unmarshal event payload", "err", err)
 		return
 	}
-	h.logger.Info("dispatching event", "kind", kind, "payment_id", probe.PaymentID)
+	if probe.WorkspaceID == "" {
+		// Legacy and malformed events without tenant ownership are intentionally
+		// not broadcast to authenticated subscribers.
+		return
+	}
+	h.logger.Info("dispatching event", "kind", kind, "payment_id", probe.PaymentID, "workspace_id", probe.WorkspaceID)
 
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 
 	// Non-blocking sends drop messages for full buffers so one slow
 	// subscriber cannot block other subscribers or the Kafka reader loop.
-	for ch := range h.subs[probe.PaymentID] {
+	for ch := range h.subs[probe.WorkspaceID][probe.PaymentID] {
 		select {
 		case ch <- payload:
 		default:
 		}
 	}
 
-	event := Event{Kind: kind, Payload: payload}
-	for ch := range h.global {
+	event := Event{WorkspaceID: probe.WorkspaceID, Kind: kind, Payload: payload}
+	for ch, workspaceID := range h.global {
+		if workspaceID != probe.WorkspaceID {
+			continue
+		}
 		select {
 		case ch <- event:
 		default:

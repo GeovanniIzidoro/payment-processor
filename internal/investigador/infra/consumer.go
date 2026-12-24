@@ -9,6 +9,8 @@ import (
 	"github.com/huncoding/payment-processor-course/internal/investigador/domain"
 	"github.com/huncoding/payment-processor-course/internal/investigador/usecase"
 	kafkago "github.com/segmentio/kafka-go"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 type Consumer struct {
@@ -39,7 +41,8 @@ func (c *Consumer) Run(ctx context.Context) (err error) {
 		}
 		c.logger.Info("unmarshalled message", "event", event)
 
-		if err := c.investigator.Handle(ctx, event); err != nil {
+		messageCtx := otel.GetTextMapPropagator().Extract(ctx, propagation.MapCarrier{"traceparent": event.TraceParent})
+		if err := c.investigator.Handle(messageCtx, event); err != nil {
 			c.logger.Error("investigation failed",
 				slog.String("payment_id", event.PaymentID),
 				slog.String("error", err.Error()))

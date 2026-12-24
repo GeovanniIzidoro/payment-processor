@@ -14,13 +14,15 @@ import (
 )
 
 type authorizerRepositoryStub struct {
-	lookupResult domain.Result
-	lookupFound  bool
-	lookupClash  bool
-	lookupErr    error
-	lookupKey    string
-	requestHash  string
-	lookupCalls  int
+	lookupResult       domain.Result
+	lookupFound        bool
+	lookupClash        bool
+	lookupErr          error
+	lookupKey          string
+	requestHash        string
+	lookupCalls        int
+	accountAccessErr   error
+	accountAccessCalls int
 
 	persistedCommand PersistCommand
 	persistErr       error
@@ -55,11 +57,16 @@ type authorizerRepositoryStub struct {
 	accountsCalls int
 }
 
-func (r *authorizerRepositoryStub) FindIdempotencyKey(_ context.Context, key, requestHash string) (domain.Result, bool, bool, error) {
+func (r *authorizerRepositoryStub) FindIdempotencyKey(_ context.Context, _, key, requestHash string) (domain.Result, bool, bool, error) {
 	r.lookupCalls++
 	r.lookupKey = key
 	r.requestHash = requestHash
 	return r.lookupResult, r.lookupFound, r.lookupClash, r.lookupErr
+}
+
+func (r *authorizerRepositoryStub) EnsureAccountAccess(context.Context, string, string, string) error {
+	r.accountAccessCalls++
+	return r.accountAccessErr
 }
 
 func (r *authorizerRepositoryStub) PersistDecision(_ context.Context, cmd PersistCommand) error {
@@ -68,40 +75,40 @@ func (r *authorizerRepositoryStub) PersistDecision(_ context.Context, cmd Persis
 	return r.persistErr
 }
 
-func (r *authorizerRepositoryStub) AccountHistory(_ context.Context, accountID string, limit int) ([]HistoryEntry, error) {
+func (r *authorizerRepositoryStub) AccountHistory(_ context.Context, _, accountID string, limit int) ([]HistoryEntry, error) {
 	r.historyCalls++
 	r.historyAccountID = accountID
 	r.historyLimit = limit
 	return r.historyRows, r.historyErr
 }
 
-func (r *authorizerRepositoryStub) ListReviews(_ context.Context, status string, limit int) ([]ReviewEntry, error) {
+func (r *authorizerRepositoryStub) ListReviews(_ context.Context, _, status string, limit int) ([]ReviewEntry, error) {
 	r.reviewCalls++
 	r.reviewStatus = status
 	r.reviewLimit = limit
 	return r.reviewRows, r.reviewErr
 }
 
-func (r *authorizerRepositoryStub) RecentPayments(_ context.Context, limit int) ([]PaymentEntry, error) {
+func (r *authorizerRepositoryStub) RecentPayments(_ context.Context, _ string, limit int) ([]PaymentEntry, error) {
 	r.recentCalls++
 	r.recentLimit = limit
 	return r.recentRows, r.recentErr
 }
 
-func (r *authorizerRepositoryStub) CreateAccount(_ context.Context, ownerName, currency string) (AccountEntry, error) {
+func (r *authorizerRepositoryStub) CreateAccount(_ context.Context, _, ownerName, currency string) (AccountEntry, error) {
 	r.createAccountCalls++
 	r.createAccountName = ownerName
 	r.createAccountCurrency = currency
 	return r.createdAccount, r.createAccountErr
 }
 
-func (r *authorizerRepositoryStub) ListAccounts(_ context.Context, limit int) ([]AccountEntry, error) {
+func (r *authorizerRepositoryStub) ListAccounts(_ context.Context, _ string, limit int) ([]AccountEntry, error) {
 	r.accountsCalls++
 	r.accountsLimit = limit
 	return r.accountRows, r.accountsErr
 }
 
-func (r *authorizerRepositoryStub) ReviewCase(_ context.Context, _ string) (ReviewCase, bool, error) {
+func (r *authorizerRepositoryStub) ReviewCase(_ context.Context, _, _ string) (ReviewCase, bool, error) {
 	return ReviewCase{}, false, nil
 }
 
@@ -175,7 +182,7 @@ func TestAuthorizerHistory(t *testing.T) {
 	}
 	authorizer := &Authorizer{repo: repo}
 
-	got, err := authorizer.History(context.Background(), "account-123", 0)
+	got, err := authorizer.History(context.Background(), "workspace-1", "account-123", 0)
 	if !errors.Is(err, repoErr) {
 		t.Fatalf("History() error = %v, want %v", err, repoErr)
 	}
@@ -196,7 +203,7 @@ func TestAuthorizerReviews(t *testing.T) {
 			}
 			authorizer := &Authorizer{repo: repo}
 
-			got, err := authorizer.Reviews(context.Background(), status, 100)
+			got, err := authorizer.Reviews(context.Background(), "workspace-1", status, 100)
 			if err != nil {
 				t.Fatalf("Reviews() error = %v, want nil", err)
 			}
@@ -214,7 +221,7 @@ func TestAuthorizerReviewsRejectsUnknownStatus(t *testing.T) {
 	repo := &authorizerRepositoryStub{}
 	authorizer := &Authorizer{repo: repo}
 
-	got, err := authorizer.Reviews(context.Background(), "unknown", 10)
+	got, err := authorizer.Reviews(context.Background(), "workspace-1", "unknown", 10)
 	if err == nil || err.Error() != `ledger: unknown review status "unknown"` {
 		t.Fatalf("Reviews() error = %v, want unknown review status error", err)
 	}
@@ -234,7 +241,7 @@ func TestAuthorizerRecent(t *testing.T) {
 	}
 	authorizer := &Authorizer{repo: repo}
 
-	got, err := authorizer.Recent(context.Background(), 101)
+	got, err := authorizer.Recent(context.Background(), "workspace-1", 101)
 	if !errors.Is(err, repoErr) {
 		t.Fatalf("Recent() error = %v, want %v", err, repoErr)
 	}
@@ -348,6 +355,21 @@ func TestAuthorizeReturnsReplay(t *testing.T) {
 	}
 }
 
+func TestAuthorizeRejectsForeignWorkspaceAccountBeforeCharging(t *testing.T) {
+	repo := &authorizerRepositoryStub{accountAccessErr: domain.ErrAccountWorkspaceMismatch}
+	fraud := &fraudScorerStub{decision: domain.Decision{Status: domain.StatusApproved}}
+	processor := &paymentProcessorStub{}
+	authorizer := newTestAuthorizer(repo, fraud, processor)
+
+	_, err := authorizer.Authorize(context.Background(), validCharge())
+	if !errors.Is(err, domain.ErrAccountWorkspaceMismatch) {
+		t.Fatalf("Authorize() error = %v, want foreign workspace rejection", err)
+	}
+	if fraud.calls != 0 || processor.calls != 0 || repo.persistCalls != 0 {
+		t.Fatalf("cross-workspace request caused side effects: fraud=%d processor=%d persist=%d", fraud.calls, processor.calls, repo.persistCalls)
+	}
+}
+
 func TestAuthorizeApprovedPayment(t *testing.T) {
 	charge := validCharge()
 	repo := &authorizerRepositoryStub{}
@@ -380,7 +402,8 @@ func TestAuthorizeApprovedPayment(t *testing.T) {
 		t.Errorf("persisted entries = %#v, want balanced debit and credit", repo.persistedCommand.Entries)
 	}
 	expectedHash := sha256.Sum256(fmt.Appendf(nil,
-		"%s|%s|%d|%s",
+		"%s|%s|%s|%d|%s",
+		charge.WorkspaceID,
 		charge.AccountID,
 		charge.CardFingerprint,
 		charge.AmountCents,
@@ -482,7 +505,8 @@ func TestAuthorizePersistenceFailureIsWrapped(t *testing.T) {
 func TestHashCharge(t *testing.T) {
 	charge := validCharge()
 	want := sha256.Sum256(fmt.Appendf(nil,
-		"%s|%s|%d|%s",
+		"%s|%s|%s|%d|%s",
+		charge.WorkspaceID,
 		charge.AccountID,
 		charge.CardFingerprint,
 		charge.AmountCents,
@@ -496,6 +520,7 @@ func TestHashCharge(t *testing.T) {
 
 func validCharge() domain.Charge {
 	return domain.Charge{
+		WorkspaceID:     "workspace-1",
 		IdempotencyKey:  "request-123",
 		AccountID:       "account-123",
 		CardFingerprint: "card-fingerprint",

@@ -22,6 +22,7 @@ func (s Server) Authorize(ctx context.Context, req *ledgerv1.AuthorizeRequest) (
 	_ = start // TODO: observe latency when the metrics are wired
 
 	charge := domain.Charge{
+		WorkspaceID:      req.GetWorkspaceId(),
 		IdempotencyKey:   req.GetIdempotencyKey(),
 		AccountID:        req.GetAccountId(),
 		CardFingerprint:  req.GetCardFingerprint(),
@@ -49,10 +50,10 @@ func (s Server) Authorize(ctx context.Context, req *ledgerv1.AuthorizeRequest) (
 }
 
 func (s Server) CreateAccount(ctx context.Context, req *ledgerv1.CreateAccountRequest) (*ledgerv1.Account, error) {
-	account, err := s.authorizer.CreateAccount(ctx, req.GetOwnerName(), req.GetCurrency())
+	account, err := s.authorizer.CreateAccount(ctx, req.GetWorkspaceId(), req.GetOwnerName(), req.GetCurrency())
 	if err != nil {
 		switch {
-		case errors.Is(err, domain.ErrInvalidAccountName), errors.Is(err, domain.ErrInvalidCurrency):
+		case errors.Is(err, domain.ErrInvalidAccountName), errors.Is(err, domain.ErrInvalidCurrency), errors.Is(err, domain.ErrMissingWorkspace):
 			return nil, status.Error(codes.InvalidArgument, err.Error())
 		default:
 			return nil, status.Error(codes.Internal, "account creation failed")
@@ -67,7 +68,7 @@ func (s Server) CreateAccount(ctx context.Context, req *ledgerv1.CreateAccountRe
 }
 
 func (s Server) ListAccounts(ctx context.Context, req *ledgerv1.ListAccountsRequest) (*ledgerv1.ListAccountsResponse, error) {
-	accounts, err := s.authorizer.Accounts(ctx, int(req.GetLimit()))
+	accounts, err := s.authorizer.Accounts(ctx, req.GetWorkspaceId(), int(req.GetLimit()))
 	if err != nil {
 		return nil, status.Error(codes.Internal, "account lookup failed")
 	}
@@ -84,7 +85,7 @@ func (s Server) ListAccounts(ctx context.Context, req *ledgerv1.ListAccountsRequ
 }
 
 func (s Server) GetAccountHistory(ctx context.Context, req *ledgerv1.GetAccountHistoryRequest) (*ledgerv1.GetAccountHistoryResponse, error) {
-	entries, err := s.authorizer.History(ctx, req.GetAccountId(), int(req.GetLimit()))
+	entries, err := s.authorizer.History(ctx, req.GetWorkspaceId(), req.GetAccountId(), int(req.GetLimit()))
 	if err != nil {
 		return nil, status.Error(codes.Internal, "history lookup failed")
 	}
@@ -106,7 +107,7 @@ func (s Server) GetAccountHistory(ctx context.Context, req *ledgerv1.GetAccountH
 }
 
 func (s Server) ListReviews(ctx context.Context, req *ledgerv1.ListReviewsRequest) (*ledgerv1.ListReviewsResponse, error) {
-	reviews, err := s.authorizer.Reviews(ctx, req.GetStatus(), int(req.GetLimit()))
+	reviews, err := s.authorizer.Reviews(ctx, req.GetWorkspaceId(), req.GetStatus(), int(req.GetLimit()))
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
@@ -122,12 +123,19 @@ func (s Server) ListReviews(ctx context.Context, req *ledgerv1.ListReviewsReques
 			Recommendation:   r.Recommendation,
 			Decision:         r.Decision,
 			DecidedBy:        r.DecideBy,
+			DecisionReason:   r.DecisionReason,
 			AmountCents:      r.AmountCents,
 			Currency:         r.Currency,
 			MerchantCategory: r.MerchantCategory,
 			CreatedAtUnixMs:  r.CreatedAt.UnixMilli(),
 			UpdatedAtUnixMs:  r.UpdatedAt.UnixMilli(),
 		})
+		for _, history := range r.DecisionHistory {
+			out[len(out)-1].DecisionHistory = append(out[len(out)-1].DecisionHistory, &ledgerv1.ReviewDecisionHistory{
+				Decision: history.Decision, Operator: history.Operator, Reason: history.Reason,
+				CreatedAtUnixMs: history.CreatedAt.UnixMilli(),
+			})
+		}
 	}
 
 	return &ledgerv1.ListReviewsResponse{Reviews: out}, nil
@@ -135,10 +143,12 @@ func (s Server) ListReviews(ctx context.Context, req *ledgerv1.ListReviewsReques
 
 func (s Server) DecideReview(ctx context.Context, req *ledgerv1.DecideReviewRequest) (*ledgerv1.DecideReviewResponse, error) {
 	result, err := s.authorizer.DecideReview(ctx,
-		req.GetPaymentId(), req.GetDecision(), req.GetOperator())
+		req.GetWorkspaceId(), req.GetPaymentId(), req.GetDecision(), req.GetOperator(), req.GetReason())
 	if err != nil {
 		switch {
 		case errors.Is(err, usecase.ErrInvalidDecision):
+			return nil, status.Error(codes.InvalidArgument, err.Error())
+		case errors.Is(err, usecase.ErrInvalidDecisionReason):
 			return nil, status.Error(codes.InvalidArgument, err.Error())
 		case errors.Is(err, usecase.ErrReviewNotFound):
 			return nil, status.Error(codes.NotFound, err.Error())
@@ -159,7 +169,7 @@ func (s Server) DecideReview(ctx context.Context, req *ledgerv1.DecideReviewRequ
 }
 
 func (s Server) GetRecentPayments(ctx context.Context, req *ledgerv1.GetRecentPaymentsRequest) (*ledgerv1.GetRecentPaymentsResponse, error) {
-	payments, err := s.authorizer.Recent(ctx, int(req.GetLimit()))
+	payments, err := s.authorizer.Recent(ctx, req.GetWorkspaceId(), int(req.GetLimit()))
 	if err != nil {
 		return nil, status.Error(codes.Internal, "recent payments lookup failed")
 	}
@@ -202,11 +212,15 @@ func statusToProto(s string) ledgerv1.PaymentStatus {
 func mapError(err error) error {
 	switch {
 	case errors.Is(err, domain.ErrInvalidAmount),
+		errors.Is(err, domain.ErrMissingWorkspace),
 		errors.Is(err, domain.ErrMissingAccount),
 		errors.Is(err, domain.ErrMissingIdempotencyKey),
 		errors.Is(err, domain.ErrInvalidAccountID),
 		errors.Is(err, domain.ErrInvalidCurrency):
 		return status.Error(codes.InvalidArgument, err.Error())
+
+	case errors.Is(err, domain.ErrAccountWorkspaceMismatch):
+		return status.Error(codes.NotFound, "account not found")
 
 	case errors.Is(err, domain.ErrIdempotencyConflict):
 		return status.Error(codes.AlreadyExists, err.Error())

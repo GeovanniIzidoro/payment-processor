@@ -25,20 +25,22 @@ func (s *advisorStub) Investigate(_ context.Context, c domain.PaymentCase) (doma
 }
 
 type reviewStub struct {
-	markErr, resolveErr    error
-	marks, resolves        int
-	markedID, resolvedID   string
-	report, recommendation string
+	markErr, resolveErr                    error
+	marks, resolves                        int
+	markedID, resolvedID                   string
+	markedWorkspaceID, resolvedWorkspaceID string
+	report, recommendation                 string
 }
 
-func (s *reviewStub) MarkInvestigating(_ context.Context, id string) error {
+func (s *reviewStub) MarkInvestigating(_ context.Context, workspaceID, id string) error {
 	s.marks++
-	s.markedID = id
+	s.markedWorkspaceID, s.markedID = workspaceID, id
 	return s.markErr
 }
 
-func (s *reviewStub) Resolve(_ context.Context, id, report, recommendation string) error {
+func (s *reviewStub) Resolve(_ context.Context, workspaceID, id, report, recommendation string) error {
 	s.resolves++
+	s.resolvedWorkspaceID = workspaceID
 	s.resolvedID, s.report, s.recommendation = id, report, recommendation
 	return s.resolveErr
 }
@@ -81,7 +83,7 @@ func TestHandleSkipsNonReviewPayment(t *testing.T) {
 }
 
 func TestHandleRunsInvestigationAndPublishesToolTranscript(t *testing.T) {
-	c := domain.PaymentCase{PaymentID: "pay-1", Status: "manual_review", AmountCents: 1200, Currency: "BRL", MerchantCategory: "crypto"}
+	c := domain.PaymentCase{WorkspaceID: "workspace-1", PaymentID: "pay-1", Status: "manual_review", AmountCents: 1200, Currency: "BRL", MerchantCategory: "crypto"}
 	report := domain.Report{PaymentID: "pay-1", Summary: "signals found", Recommendation: domain.RecommendEscalate, ToolTranscript: []string{"geo_lookup(ip)", "geo_lookup -> BR"}}
 	a, r, p := &advisorStub{report: report}, &reviewStub{}, &progressStub{}
 	n := &notifierStub{}
@@ -91,7 +93,7 @@ func TestHandleRunsInvestigationAndPublishesToolTranscript(t *testing.T) {
 	if a.calls != 1 || !reflect.DeepEqual(a.got, c) {
 		t.Fatalf("advisor got calls=%d case=%#v", a.calls, a.got)
 	}
-	if r.marks != 1 || r.markedID != c.PaymentID || r.resolves != 1 || r.resolvedID != c.PaymentID || r.report != report.Summary || r.recommendation != report.Recommendation {
+	if r.marks != 1 || r.markedWorkspaceID != c.WorkspaceID || r.markedID != c.PaymentID || r.resolves != 1 || r.resolvedWorkspaceID != c.WorkspaceID || r.resolvedID != c.PaymentID || r.report != report.Summary || r.recommendation != report.Recommendation {
 		t.Fatalf("review calls not as expected: %#v", r)
 	}
 	if n.calls != 1 || !reflect.DeepEqual(n.got, report) {

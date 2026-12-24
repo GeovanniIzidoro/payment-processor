@@ -25,6 +25,7 @@ type AuthRepository interface {
 	CreateUser(context.Context, string, string, string, string) (domain.User, error)
 	CredentialsByEmail(context.Context, string) (domain.Credentials, error)
 	UserBySession(context.Context, []byte, time.Time) (domain.User, error)
+	HasWorkspaceAccess(context.Context, string, string) (bool, error)
 	CreateSession(context.Context, string, []byte, time.Time) error
 	DeleteSession(context.Context, []byte) error
 	CreateEmailVerification(context.Context, string, []byte, time.Time) error
@@ -156,6 +157,13 @@ func (s *AuthService) CurrentUser(ctx context.Context, token string) (domain.Use
 		return domain.User{}, domain.ErrInvalidSession
 	}
 	return s.repository.UserBySession(ctx, tokenHash(token), s.now())
+}
+
+// HasWorkspaceAccess reports whether the authenticated user is an active member
+// of the requested workspace. The gateway uses this before forwarding any
+// workspace-scoped request to the ledger.
+func (s *AuthService) HasWorkspaceAccess(ctx context.Context, userID, workspaceID string) (bool, error) {
+	return s.repository.HasWorkspaceAccess(ctx, userID, workspaceID)
 }
 
 func (s *AuthService) Logout(ctx context.Context, token string) error {

@@ -22,7 +22,12 @@ func NewAuthRepository(pool *pgxpool.Pool) *AuthRepository {
 
 func (r *AuthRepository) CreateUser(ctx context.Context, firstName, lastName, email, passwordHash string) (domain.User, error) {
 	var user domain.User
-	err := r.pool.QueryRow(ctx, `
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return domain.User{}, fmt.Errorf("begin user registration: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	err = tx.QueryRow(ctx, `
 		INSERT INTO gateway_users (first_name, last_name, email, password_hash)
 		VALUES ($1, $2, $3, $4)
 		RETURNING id::text, first_name, last_name, email, false, created_at
@@ -41,18 +46,59 @@ func (r *AuthRepository) CreateUser(ctx context.Context, firstName, lastName, em
 		}
 		return domain.User{}, fmt.Errorf("insert user: %w", err)
 	}
+	// Claim an unowned legacy workspace, if one exists. Otherwise every new
+	// identity starts in its own workspace.
+	err = tx.QueryRow(ctx, `
+		SELECT id::text FROM workspaces
+		WHERE owner_user_id IS NULL
+		ORDER BY created_at, id
+		LIMIT 1
+		FOR UPDATE
+	`).Scan(&user.WorkspaceID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = tx.QueryRow(ctx, `
+			INSERT INTO workspaces (name, owner_user_id)
+			VALUES ($1, $2)
+			RETURNING id::text
+		`, firstName+" workspace", user.ID).Scan(&user.WorkspaceID)
+		if err != nil {
+			return domain.User{}, fmt.Errorf("create personal workspace: %w", err)
+		}
+	} else if err != nil {
+		return domain.User{}, fmt.Errorf("find legacy workspace: %w", err)
+	} else {
+		if _, err := tx.Exec(ctx, `UPDATE workspaces SET owner_user_id = $2 WHERE id = $1`, user.WorkspaceID, user.ID); err != nil {
+			return domain.User{}, fmt.Errorf("claim legacy workspace: %w", err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO workspace_memberships (workspace_id, user_id, role)
+		VALUES ($1, $2, 'owner')
+	`, user.WorkspaceID, user.ID); err != nil {
+		return domain.User{}, fmt.Errorf("add workspace owner: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return domain.User{}, fmt.Errorf("commit user registration: %w", err)
+	}
 	return user, nil
 }
 
 func (r *AuthRepository) CredentialsByEmail(ctx context.Context, email string) (domain.Credentials, error) {
 	var credentials domain.Credentials
 	err := r.pool.QueryRow(ctx, `
-		SELECT id::text, first_name, last_name, email,
+		SELECT u.id::text,
+		       COALESCE((SELECT wm.workspace_id::text
+		                 FROM workspace_memberships wm
+		                 JOIN workspaces w ON w.id = wm.workspace_id
+		                 WHERE wm.user_id = u.id
+	                 ORDER BY w.created_at, w.id LIMIT 1), ''),
+		       first_name, last_name, email,
 		       email_verified_at IS NOT NULL, created_at, password_hash
-		FROM gateway_users
+		FROM gateway_users u
 		WHERE email = $1
 	`, email).Scan(
 		&credentials.User.ID,
+		&credentials.User.WorkspaceID,
 		&credentials.User.FirstName,
 		&credentials.User.LastName,
 		&credentials.User.Email,
@@ -72,13 +118,20 @@ func (r *AuthRepository) CredentialsByEmail(ctx context.Context, email string) (
 func (r *AuthRepository) UserBySession(ctx context.Context, tokenHash []byte, now time.Time) (domain.User, error) {
 	var user domain.User
 	err := r.pool.QueryRow(ctx, `
-		SELECT u.id::text, u.first_name, u.last_name, u.email,
+		SELECT u.id::text,
+		       COALESCE((SELECT wm.workspace_id::text
+		                 FROM workspace_memberships wm
+		                 JOIN workspaces w ON w.id = wm.workspace_id
+		                 WHERE wm.user_id = u.id
+		                 ORDER BY w.created_at, w.id LIMIT 1), ''),
+		       u.first_name, u.last_name, u.email,
 		       u.email_verified_at IS NOT NULL, u.created_at
 		FROM gateway_sessions s
 		JOIN gateway_users u ON u.id = s.user_id
 		WHERE s.token_hash = $1 AND s.expires_at > $2
 	`, tokenHash, now).Scan(
 		&user.ID,
+		&user.WorkspaceID,
 		&user.FirstName,
 		&user.LastName,
 		&user.Email,
@@ -92,6 +145,20 @@ func (r *AuthRepository) UserBySession(ctx context.Context, tokenHash []byte, no
 		return domain.User{}, fmt.Errorf("select session user: %w", err)
 	}
 	return user, nil
+}
+
+func (r *AuthRepository) HasWorkspaceAccess(ctx context.Context, userID, workspaceID string) (bool, error) {
+	var allowed bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM workspace_memberships
+			WHERE user_id = $1 AND workspace_id = $2
+		)
+	`, userID, workspaceID).Scan(&allowed)
+	if err != nil {
+		return false, fmt.Errorf("check workspace membership: %w", err)
+	}
+	return allowed, nil
 }
 
 func (r *AuthRepository) CreateSession(ctx context.Context, userID string, tokenHash []byte, expiresAt time.Time) error {

@@ -45,8 +45,11 @@ func (a *consumerAdvisorStub) Investigate(_ context.Context, c domain.PaymentCas
 
 type consumerReviewsStub struct{ marks, resolves int }
 
-func (r *consumerReviewsStub) MarkInvestigating(context.Context, string) error { r.marks++; return nil }
-func (r *consumerReviewsStub) Resolve(context.Context, string, string, string) error {
+func (r *consumerReviewsStub) MarkInvestigating(context.Context, string, string) error {
+	r.marks++
+	return nil
+}
+func (r *consumerReviewsStub) Resolve(context.Context, string, string, string, string) error {
 	r.resolves++
 	return nil
 }
@@ -56,14 +59,14 @@ type consumerProgressStub struct{}
 func (consumerProgressStub) Publish(context.Context, domain.ProgressStep) error { return nil }
 
 func TestConsumerRunDecodesManualReviewAndHandlesIt(t *testing.T) {
-	reader := &readerStub{messages: []kafkago.Message{{Topic: "payments", Partition: 1, Offset: 9, Key: []byte("pay-1"), Value: []byte(`{"payment_id":"pay-1","account_id":"acct-1","amount_cents":900,"currency":"BRL","status":"manual_review","merchant_category":"crypto"}`)}}}
+	reader := &readerStub{messages: []kafkago.Message{{Topic: "payments", Partition: 1, Offset: 9, Key: []byte("pay-1"), Value: []byte(`{"workspace_id":"workspace-1","payment_id":"pay-1","account_id":"acct-1","amount_cents":900,"currency":"BRL","status":"manual_review","merchant_category":"crypto"}`)}}}
 	a, reviews := &consumerAdvisorStub{}, &consumerReviewsStub{}
 	inv := usecase.NewInvestigator(a, reviews, consumerProgressStub{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	err := NewConsumer(reader, inv, slog.New(slog.NewTextHandler(io.Discard, nil))).Run(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "read message") {
 		t.Fatalf("Run() error = %v, want exhausted reader error", err)
 	}
-	if a.calls != 1 || a.got.PaymentID != "pay-1" || a.got.AccountID != "acct-1" || a.got.AmountCents != 900 || a.got.Status != "manual_review" {
+	if a.calls != 1 || a.got.WorkspaceID != "workspace-1" || a.got.PaymentID != "pay-1" || a.got.AccountID != "acct-1" || a.got.AmountCents != 900 || a.got.Status != "manual_review" {
 		t.Fatalf("decoded event = %#v, advisor calls=%d", a.got, a.calls)
 	}
 	if reviews.marks != 1 || reviews.resolves != 1 {

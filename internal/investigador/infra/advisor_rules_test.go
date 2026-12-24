@@ -158,7 +158,7 @@ func TestRuleBasedAdvisorRecommendations(t *testing.T) {
 				patterns = append(patterns, Pattern{Summary: "similar", Resolution: "denied after investigation"})
 			}
 			RegisterTools(g, &advisorLedgerStub{entries: entries}, &advisorGeoStub{country: tt.country}, &advisorPatternsStub{patterns: patterns})
-			report, err := NewRuleBasedAdvisor(g).Investigate(ctx, domain.PaymentCase{PaymentID: "pay-1", AccountID: "acct-1", AmountCents: 1000, Currency: "BRL", RiskScore: .1, ClientIP: "203.0.113.2", MerchantCategory: "crypto"})
+			report, err := NewRuleBasedAdvisor(g).Investigate(ctx, domain.PaymentCase{WorkspaceID: "workspace-1", PaymentID: "pay-1", AccountID: "acct-1", AmountCents: 1000, Currency: "BRL", RiskScore: .1, ClientIP: "203.0.113.2", MerchantCategory: "crypto"})
 			if err != nil {
 				t.Fatalf("Investigate() error = %v", err)
 			}

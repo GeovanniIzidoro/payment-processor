@@ -5,16 +5,19 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/huncoding/payment-processor-course/internal/ledger/domain"
 )
 
 // Decision errors surface to rhe transport layer.
 var (
-	ErrReviewNotFound       = errors.New("ledger: review not found")
-	ErrReviewAlreadyDecided = errors.New("ledger: review already decided")
-	ErrInvalidDecision      = errors.New("ledger: decision must be approved or denied")
+	ErrReviewNotFound        = errors.New("ledger: review not found")
+	ErrReviewAlreadyDecided  = errors.New("ledger: review already decided")
+	ErrInvalidDecision       = errors.New("ledger: decision must be approved or denied")
+	ErrInvalidDecisionReason = errors.New("ledger: decision reason is required and must be at most 500 characters")
 )
 
 type ReviewCase struct {
@@ -30,11 +33,13 @@ type ReviewCase struct {
 }
 
 type DecisionCommand struct {
-	PaymentID string
-	Decision  string
-	Operator  string
-	Entries   []domain.Entry
-	DecideAt  time.Time
+	WorkspaceID string
+	PaymentID   string
+	Decision    string
+	Operator    string
+	Reason      string
+	Entries     []domain.Entry
+	DecideAt    time.Time
 }
 
 type DecisionResult struct {
@@ -44,7 +49,7 @@ type DecisionResult struct {
 }
 
 type DecisionRepository interface {
-	ReviewCase(ctx context.Context, paymentID string) (c ReviewCase, found bool, err error)
+	ReviewCase(ctx context.Context, workspaceID, paymentID string) (c ReviewCase, found bool, err error)
 
 	ApplyDecision(ctx context.Context, cmd DecisionCommand) (applied bool, err error)
 }
@@ -52,15 +57,19 @@ type DecisionRepository interface {
 // DecideReview applies the human decision to a manual review case.
 // Approvals charge the processor and write balanced entries, exactly
 // like a straight approval would have done.
-func (a *Authorizer) DecideReview(ctx context.Context, paymentID, decision, operator string) (DecisionResult, error) {
+func (a *Authorizer) DecideReview(ctx context.Context, workspaceID, paymentID, decision, operator, reason string) (DecisionResult, error) {
 	if decision != domain.StatusApproved && decision != domain.StatusDenied {
 		return DecisionResult{}, ErrInvalidDecision
+	}
+	reason = strings.TrimSpace(reason)
+	if reason == "" || utf8.RuneCountInString(reason) > 500 {
+		return DecisionResult{}, ErrInvalidDecisionReason
 	}
 	if operator == "" {
 		operator = "unknown"
 	}
 
-	c, found, err := a.repo.ReviewCase(ctx, paymentID)
+	c, found, err := a.repo.ReviewCase(ctx, workspaceID, paymentID)
 	if err != nil {
 		return DecisionResult{}, fmt.Errorf("load review: %w", err)
 	}
@@ -72,6 +81,7 @@ func (a *Authorizer) DecideReview(ctx context.Context, paymentID, decision, oper
 	}
 
 	charge := domain.Charge{
+		WorkspaceID:      workspaceID,
 		AccountID:        c.AccountID,
 		AmountCents:      c.AmountCents,
 		Currency:         c.Currency,
@@ -92,11 +102,13 @@ func (a *Authorizer) DecideReview(ctx context.Context, paymentID, decision, oper
 	}
 
 	applied, err := a.repo.ApplyDecision(ctx, DecisionCommand{
-		PaymentID: paymentID,
-		Decision:  decision,
-		Operator:  operator,
-		Entries:   entries,
-		DecideAt:  time.Now().UTC(),
+		WorkspaceID: workspaceID,
+		PaymentID:   paymentID,
+		Decision:    decision,
+		Operator:    operator,
+		Reason:      reason,
+		Entries:     entries,
+		DecideAt:    time.Now().UTC(),
 	})
 	if err != nil {
 		return DecisionResult{}, fmt.Errorf("apply decision: %w", err)

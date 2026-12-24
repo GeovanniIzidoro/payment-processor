@@ -27,7 +27,7 @@ func (f *authRepositoryFake) CreateUser(_ context.Context, firstName, lastName, 
 		return domain.User{}, domain.ErrEmailTaken
 	}
 	f.createdUsers++
-	f.user = domain.User{ID: "user-1", FirstName: firstName, LastName: lastName, Email: email}
+	f.user = domain.User{ID: "user-1", WorkspaceID: "workspace-1", FirstName: firstName, LastName: lastName, Email: email}
 	f.credentials = domain.Credentials{User: f.user, PasswordHash: passwordHash}
 	return f.user, nil
 }
@@ -44,6 +44,10 @@ func (f *authRepositoryFake) UserBySession(_ context.Context, tokenHash []byte, 
 		return domain.User{}, domain.ErrInvalidSession
 	}
 	return f.user, nil
+}
+
+func (f *authRepositoryFake) HasWorkspaceAccess(_ context.Context, userID, workspaceID string) (bool, error) {
+	return userID == f.user.ID && workspaceID == f.user.WorkspaceID, nil
 }
 
 func (f *authRepositoryFake) CreateSession(_ context.Context, _ string, tokenHash []byte, expiresAt time.Time) error {

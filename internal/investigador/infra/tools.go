@@ -2,6 +2,7 @@ package infra
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/firebase/genkit/go/plugins/mcp"
 
 	"github.com/huncoding/payment-processor-course/internal/fraud/infra"
+	"github.com/huncoding/payment-processor-course/internal/investigador/contextdata"
 	ledgerv1 "github.com/huncoding/payment-processor-course/proto/gen/go/ledger/v1"
 )
 
@@ -49,14 +51,19 @@ func RegisterTools(g *genkit.Genkit, ledger ledgerv1.LedgerServiceClient, geo Ge
 		"get_account_history",
 		"Retrieves the recent payment history for an account to inspect past velocity and merchant categories",
 		func(ctx *ai.ToolContext, in accountHistoryInput) (string, error) {
+			workspaceID := contextdata.WorkspaceID(ctx)
+			if workspaceID == "" {
+				return "", errors.New("workspace_id missing from investigator context")
+			}
 			limit := in.Limit
 			if limit <= 0 {
 				limit = 10
 			}
 
 			resp, err := ledger.GetAccountHistory(ctx, &ledgerv1.GetAccountHistoryRequest{
-				AccountId: in.AccountID,
-				Limit:     limit,
+				AccountId:   in.AccountID,
+				WorkspaceId: workspaceID,
+				Limit:       limit,
 			})
 			if err != nil {
 				return "", fmt.Errorf("get account history: %w", err)

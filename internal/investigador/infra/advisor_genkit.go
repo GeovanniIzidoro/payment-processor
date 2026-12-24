@@ -7,6 +7,7 @@ import (
 
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/genkit"
+	"github.com/huncoding/payment-processor-course/internal/investigador/contextdata"
 	"github.com/huncoding/payment-processor-course/internal/investigador/domain"
 )
 
@@ -41,6 +42,7 @@ func NewGenkitAdvisor(g *genkit.Genkit, model string) *GenkitAdvisor {
 }
 
 func (a *GenkitAdvisor) Investigate(ctx context.Context, c domain.PaymentCase) (domain.Report, error) {
+	ctx = contextdata.WithWorkspaceID(ctx, c.WorkspaceID)
 	promptCase := struct {
 		domain.PaymentCase
 		AmountDisplay string `json:"amount_display"`

@@ -29,6 +29,7 @@ type authService interface {
 	Register(context.Context, usecase.RegisterInput) (domain.User, error)
 	Login(context.Context, string, string) (domain.User, string, error)
 	CurrentUser(context.Context, string) (domain.User, error)
+	HasWorkspaceAccess(context.Context, string, string) (bool, error)
 	Logout(context.Context, string) error
 	VerifyEmail(context.Context, string) error
 	ResendVerification(context.Context, string) error
@@ -77,7 +78,30 @@ func (h *AuthHandler) Require(next http.Handler) http.Handler {
 			writeJSONError(w, http.StatusInternalServerError, "authentication_unavailable")
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), authUserContextKey{}, user)))
+		workspaceID := strings.TrimSpace(r.Header.Get("X-Workspace-ID"))
+		if workspaceID == "" {
+			workspaceID = strings.TrimSpace(r.URL.Query().Get("workspace_id"))
+		}
+		if workspaceID == "" {
+			workspaceID = user.WorkspaceID
+		}
+		if workspaceID == "" {
+			writeJSONError(w, http.StatusForbidden, "workspace_access_denied")
+			return
+		}
+		allowed, err := h.service.HasWorkspaceAccess(r.Context(), user.ID, workspaceID)
+		if err != nil {
+			h.logger.Error("check workspace access", slog.String("error", err.Error()))
+			writeJSONError(w, http.StatusInternalServerError, "workspace_access_unavailable")
+			return
+		}
+		if !allowed {
+			writeJSONError(w, http.StatusForbidden, "workspace_access_denied")
+			return
+		}
+		ctx := context.WithValue(r.Context(), authUserContextKey{}, user)
+		ctx = context.WithValue(ctx, workspaceContextKey{}, workspaceID)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
@@ -296,6 +320,7 @@ func (h *AuthHandler) clearSessionCookie(w http.ResponseWriter) {
 
 type userResponse struct {
 	ID            string    `json:"id"`
+	WorkspaceID   string    `json:"workspace_id"`
 	FirstName     string    `json:"first_name"`
 	LastName      string    `json:"last_name"`
 	Email         string    `json:"email"`
@@ -306,6 +331,7 @@ type userResponse struct {
 func toUserResponse(user domain.User) userResponse {
 	return userResponse{
 		ID:            user.ID,
+		WorkspaceID:   user.WorkspaceID,
 		FirstName:     user.FirstName,
 		LastName:      user.LastName,
 		Email:         user.Email,
@@ -315,10 +341,16 @@ func toUserResponse(user domain.User) userResponse {
 }
 
 type authUserContextKey struct{}
+type workspaceContextKey struct{}
 
 func authenticatedUser(ctx context.Context) (domain.User, bool) {
 	user, ok := ctx.Value(authUserContextKey{}).(domain.User)
 	return user, ok
+}
+
+func authenticatedWorkspace(ctx context.Context) string {
+	workspaceID, _ := ctx.Value(workspaceContextKey{}).(string)
+	return workspaceID
 }
 
 func decodeAuthJSON(w http.ResponseWriter, r *http.Request, target any) error {

@@ -29,20 +29,20 @@ func (s *reviewDBStub) Exec(_ context.Context, query string, args ...any) (pgcon
 
 func TestReviewRepositoryMarkInvestigating(t *testing.T) {
 	db := &reviewDBStub{}
-	if err := NewReviewRepository(db).MarkInvestigating(context.Background(), "pay-1"); err != nil {
+	if err := NewReviewRepository(db).MarkInvestigating(context.Background(), "workspace-1", "pay-1"); err != nil {
 		t.Fatalf("MarkInvestigating() error = %v", err)
 	}
-	if db.calls != 1 || !strings.Contains(db.query, "status = 'investigating'") || !strings.Contains(db.query, "status = 'pending'") || len(db.args) != 1 || db.args[0] != "pay-1" {
+	if db.calls != 1 || !strings.Contains(db.query, "status = 'investigating'") || !strings.Contains(db.query, "status = 'pending'") || !strings.Contains(db.query, "p.workspace_id = $1") || len(db.args) != 2 || db.args[0] != "workspace-1" || db.args[1] != "pay-1" {
 		t.Fatalf("unexpected update: query=%q args=%#v calls=%d", db.query, db.args, db.calls)
 	}
 }
 
 func TestReviewRepositoryResolveOnlyUpdatesNonClosedReview(t *testing.T) {
 	db := &reviewDBStub{}
-	if err := NewReviewRepository(db).Resolve(context.Background(), "pay-2", "report", "deny"); err != nil {
+	if err := NewReviewRepository(db).Resolve(context.Background(), "workspace-1", "pay-2", "report", "deny"); err != nil {
 		t.Fatalf("Resolve() error = %v", err)
 	}
-	if !strings.Contains(db.query, "status <> 'closed'") || len(db.args) != 3 || db.args[0] != "pay-2" || db.args[1] != "report" || db.args[2] != "deny" {
+	if !strings.Contains(db.query, "status <> 'closed'") || !strings.Contains(db.query, "p.workspace_id = $1") || len(db.args) != 4 || db.args[0] != "workspace-1" || db.args[1] != "pay-2" || db.args[2] != "report" || db.args[3] != "deny" {
 		t.Fatalf("unexpected resolve update: query=%q args=%#v", db.query, db.args)
 	}
 }
@@ -50,11 +50,11 @@ func TestReviewRepositoryResolveOnlyUpdatesNonClosedReview(t *testing.T) {
 func TestReviewRepositoryWrapsDatabaseErrors(t *testing.T) {
 	wantErr := errors.New("postgres down")
 	db := &reviewDBStub{err: wantErr}
-	err := NewReviewRepository(db).MarkInvestigating(context.Background(), "pay-3")
+	err := NewReviewRepository(db).MarkInvestigating(context.Background(), "workspace-1", "pay-3")
 	if !errors.Is(err, wantErr) || !strings.Contains(err.Error(), "mark investigating") {
 		t.Fatalf("MarkInvestigating() error = %v, want wrapped DB error", err)
 	}
-	err = NewReviewRepository(db).Resolve(context.Background(), "pay-3", "report", "approve")
+	err = NewReviewRepository(db).Resolve(context.Background(), "workspace-1", "pay-3", "report", "approve")
 	if !errors.Is(err, wantErr) || !strings.Contains(err.Error(), "resolve review") {
 		t.Fatalf("Resolve() error = %v, want wrapped DB error", err)
 	}

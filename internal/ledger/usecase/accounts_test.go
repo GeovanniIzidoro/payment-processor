@@ -15,7 +15,7 @@ func TestCreateAccountNormalizesInput(t *testing.T) {
 	repo := &authorizerRepositoryStub{createdAccount: want}
 	authorizer := NewAuthorizer(repo, &fraudScorerStub{}, &paymentProcessorStub{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
-	got, err := authorizer.CreateAccount(context.Background(), "  Primary account  ", " usd ")
+	got, err := authorizer.CreateAccount(context.Background(), "workspace-1", "  Primary account  ", " usd ")
 	if err != nil {
 		t.Fatalf("CreateAccount() error = %v", err)
 	}
@@ -38,7 +38,7 @@ func TestCreateAccountRejectsInvalidInput(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := authorizer.CreateAccount(context.Background(), tt.ownerName, tt.currency)
+			_, err := authorizer.CreateAccount(context.Background(), "workspace-1", tt.ownerName, tt.currency)
 			if err == nil {
 				t.Fatal("CreateAccount() error = nil")
 			}
@@ -54,7 +54,7 @@ func TestListAccountsClampsLimit(t *testing.T) {
 	repo := &authorizerRepositoryStub{accountRows: want}
 	authorizer := NewAuthorizer(repo, &fraudScorerStub{}, &paymentProcessorStub{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
-	got, err := authorizer.Accounts(context.Background(), 0)
+	got, err := authorizer.Accounts(context.Background(), "workspace-1", 0)
 	if err != nil || len(got) != 1 || got[0].AccountID != want[0].AccountID || repo.accountsLimit != 20 {
 		t.Fatalf("Accounts() = %+v, limit=%d, error=%v", got, repo.accountsLimit, err)
 	}

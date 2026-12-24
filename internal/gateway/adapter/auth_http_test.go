@@ -34,6 +34,10 @@ func (f *authServiceFake) CurrentUser(context.Context, string) (domain.User, err
 	return f.user, f.currentUserErr
 }
 
+func (f *authServiceFake) HasWorkspaceAccess(_ context.Context, userID, workspaceID string) (bool, error) {
+	return userID == f.user.ID && workspaceID == f.user.WorkspaceID, nil
+}
+
 func (*authServiceFake) Logout(context.Context, string) error               { return nil }
 func (*authServiceFake) VerifyEmail(context.Context, string) error          { return nil }
 func (*authServiceFake) ResendVerification(context.Context, string) error   { return nil }
@@ -122,7 +126,7 @@ func TestAuthResetPasswordClearsExistingSessionCookie(t *testing.T) {
 }
 
 func TestAuthRequirePassesAuthenticatedUser(t *testing.T) {
-	user := domain.User{ID: "user-1", FirstName: "Ada"}
+	user := domain.User{ID: "user-1", WorkspaceID: "workspace-1", FirstName: "Ada"}
 	handler := NewAuthHandler(&authServiceFake{user: user}, slog.New(slog.NewTextHandler(new(strings.Builder), nil)), false)
 	request := httptest.NewRequest(http.MethodGet, "/v1/payments/recent", nil)
 	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: "valid"})
@@ -139,6 +143,20 @@ func TestAuthRequirePassesAuthenticatedUser(t *testing.T) {
 
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusNoContent)
+	}
+}
+
+func TestAuthRequireRejectsWorkspaceOutsideMembership(t *testing.T) {
+	user := domain.User{ID: "user-a", WorkspaceID: "workspace-a"}
+	handler := NewAuthHandler(&authServiceFake{user: user}, slog.New(slog.NewTextHandler(new(strings.Builder), nil)), false)
+	request := httptest.NewRequest(http.MethodGet, "/v1/payments/recent", nil)
+	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: "valid"})
+	request.Header.Set("X-Workspace-ID", "workspace-b")
+	response := httptest.NewRecorder()
+	nextCalled := false
+	handler.Require(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { nextCalled = true })).ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden || nextCalled {
+		t.Fatalf("cross-workspace request status=%d nextCalled=%t; want 403 and no handler", response.Code, nextCalled)
 	}
 }
 

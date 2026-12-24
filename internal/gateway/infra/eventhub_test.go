@@ -34,10 +34,10 @@ func TestEventHubSubscribeAndCancel(t *testing.T) {
 	hub := NewEventHub(logger)
 
 	paymentID := "pay-123"
-	ch1, cancel1 := hub.Subscribe(paymentID)
-	ch2, cancel2 := hub.Subscribe(paymentID)
+	ch1, cancel1 := hub.Subscribe("ws-1", paymentID)
+	ch2, cancel2 := hub.Subscribe("ws-1", paymentID)
 
-	payload := []byte(`{"payment_id":"pay-123","status":"approved"}`)
+	payload := []byte(`{"workspace_id":"ws-1","payment_id":"pay-123","status":"approved"}`)
 	hub.dispatch("payment.approved", payload)
 
 	select {
@@ -63,7 +63,7 @@ func TestEventHubSubscribeAndCancel(t *testing.T) {
 	cancel1() // test once.Do idempotence
 
 	hub.mu.RLock()
-	if _, ok := hub.subs[paymentID]; !ok {
+	if _, ok := hub.subs["ws-1"][paymentID]; !ok {
 		t.Fatal("subs[paymentID] should still exist after cancelling only first sub")
 	}
 	hub.mu.RUnlock()
@@ -73,7 +73,7 @@ func TestEventHubSubscribeAndCancel(t *testing.T) {
 	cancel2() // idempotence
 
 	hub.mu.RLock()
-	if _, ok := hub.subs[paymentID]; ok {
+	if _, ok := hub.subs["ws-1"][paymentID]; ok {
 		t.Fatal("subs[paymentID] should be removed after all subs cancelled")
 	}
 	hub.mu.RUnlock()
@@ -91,8 +91,8 @@ func TestEventHubSubscribeAllAndCancel(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	hub := NewEventHub(logger)
 
-	ch, cancel := hub.SubscribeAll()
-	payload := []byte(`{"payment_id":"pay-456"}`)
+	ch, cancel := hub.SubscribeAll("ws-1")
+	payload := []byte(`{"workspace_id":"ws-1","payment_id":"pay-456"}`)
 	hub.DispatchForTest("review.started", payload)
 
 	select {
@@ -118,18 +118,49 @@ func TestEventHubSubscribeAllAndCancel(t *testing.T) {
 	}
 }
 
+func TestEventHubDoesNotCrossWorkspaceBoundaries(t *testing.T) {
+	hub := NewEventHub(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	caseA, cancelA := hub.Subscribe("workspace-a", "same-payment-id")
+	defer cancelA()
+	caseB, cancelB := hub.Subscribe("workspace-b", "same-payment-id")
+	defer cancelB()
+	feedA, cancelFeedA := hub.SubscribeAll("workspace-a")
+	defer cancelFeedA()
+	feedB, cancelFeedB := hub.SubscribeAll("workspace-b")
+	defer cancelFeedB()
+
+	payload := []byte(`{"workspace_id":"workspace-a","payment_id":"same-payment-id","step":"human_decision"}`)
+	hub.DispatchForTest("review", payload)
+	if got := <-caseA; string(got) != string(payload) {
+		t.Fatalf("workspace A case event = %s, want %s", got, payload)
+	}
+	if got := <-feedA; string(got.Payload) != string(payload) {
+		t.Fatalf("workspace A feed event = %s, want %s", got.Payload, payload)
+	}
+	select {
+	case got := <-caseB:
+		t.Fatalf("workspace B received case event: %s", got)
+	default:
+	}
+	select {
+	case got := <-feedB:
+		t.Fatalf("workspace B received feed event: %+v", got)
+	default:
+	}
+}
+
 func TestEventHubDispatchBufferFull(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	hub := NewEventHub(logger)
 
 	paymentID := "pay-full"
-	chSub, cancelSub := hub.Subscribe(paymentID)
+	chSub, cancelSub := hub.Subscribe("ws-1", paymentID)
 	defer cancelSub()
 
-	chAll, cancelAll := hub.SubscribeAll()
+	chAll, cancelAll := hub.SubscribeAll("ws-1")
 	defer cancelAll()
 
-	payload := []byte(`{"payment_id":"pay-full"}`)
+	payload := []byte(`{"workspace_id":"ws-1","payment_id":"pay-full"}`)
 
 	// Fill the 64-capacity buffers.
 	for i := 0; i < 64; i++ {
@@ -152,7 +183,7 @@ func TestEventHubDispatchInvalidJSON(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	hub := NewEventHub(logger)
 
-	ch, cancel := hub.Subscribe("pay-1")
+	ch, cancel := hub.Subscribe("ws-1", "pay-1")
 	defer cancel()
 
 	hub.dispatch("invalid", []byte("invalid-json"))
@@ -182,7 +213,7 @@ func TestEventHubRunTopic(t *testing.T) {
 						calls++
 						if calls == 1 {
 							return kafkago.Message{
-								Value: []byte(`{"payment_id":"pay-topic"}`),
+								Value: []byte(`{"workspace_id":"ws-1","payment_id":"pay-topic"}`),
 							}, nil
 						}
 						<-ctx.Done()
@@ -218,7 +249,7 @@ func TestEventHubRunTopic(t *testing.T) {
 			defer cancel()
 
 			if tt.name == "dispatches message then exits cleanly on context cancel" {
-				ch, subCancel := hub.Subscribe("pay-topic")
+				ch, subCancel := hub.Subscribe("ws-1", "pay-topic")
 				defer subCancel()
 
 				errCh := make(chan error, 1)
@@ -228,7 +259,7 @@ func TestEventHubRunTopic(t *testing.T) {
 
 				// Wait for message to be dispatched
 				msg := <-ch
-				if string(msg) != `{"payment_id":"pay-topic"}` {
+				if string(msg) != `{"workspace_id":"ws-1","payment_id":"pay-topic"}` {
 					t.Fatalf("unexpected message: %s", msg)
 				}
 				cancel() // trigger context cancellation

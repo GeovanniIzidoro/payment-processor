@@ -86,12 +86,12 @@ type streamStub struct {
 	cancelCalls   int
 }
 
-func (s *streamStub) Subscribe(paymentID string) (<-chan []byte, func()) {
+func (s *streamStub) Subscribe(_ string, paymentID string) (<-chan []byte, func()) {
 	s.paymentID = paymentID
 	return s.paymentEvents, func() { s.cancelCalls++ }
 }
 
-func (s *streamStub) SubscribeAll() (<-chan infra.Event, func()) {
+func (s *streamStub) SubscribeAll(_ string) (<-chan infra.Event, func()) {
 	return s.allEvents, func() { s.cancelCalls++ }
 }
 
@@ -185,7 +185,7 @@ func TestRoutes(t *testing.T) {
 	})
 	t.Run("decision", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		routes.ServeHTTP(rec, request(http.MethodPost, "/v1/reviews/p1/decision", `{"decision":"approved"}`))
+		routes.ServeHTTP(rec, request(http.MethodPost, "/v1/reviews/p1/decision", `{"decision":"approved","reason":"confirmed by reviewer"}`))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("decision status = %d", rec.Code)
 		}
@@ -467,7 +467,7 @@ func TestDecideReview(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		ledger := &ledgerStub{decisionResponse: &ledgerv1.DecideReviewResponse{PaymentId: "p1", Status: "approved", FollowedRecommendation: true}}
 		h := newTestHandler(ledger, &streamStub{})
-		req := request(http.MethodPost, "/decision", `{"decision":"approved","operator":"op"}`)
+		req := request(http.MethodPost, "/decision", `{"decision":"approved","operator":"op","reason":"reviewed customer evidence"}`)
 		req.SetPathValue("payment_id", "p1")
 		rec := httptest.NewRecorder()
 		h.decideReview(rec, req)
@@ -477,7 +477,7 @@ func TestDecideReview(t *testing.T) {
 	})
 	t.Run("ledger error", func(t *testing.T) {
 		h := newTestHandler(&ledgerStub{decisionError: status.Error(codes.AlreadyExists, "decided")}, &streamStub{})
-		req := request(http.MethodPost, "/decision", `{}`)
+		req := request(http.MethodPost, "/decision", `{"decision":"denied","reason":"confirmed unauthorized activity"}`)
 		req.SetPathValue("payment_id", "p1")
 		rec := httptest.NewRecorder()
 		h.decideReview(rec, req)

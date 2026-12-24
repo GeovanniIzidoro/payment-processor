@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/firebase/genkit/go/genkit"
+	"github.com/huncoding/payment-processor-course/internal/investigador/contextdata"
 	"github.com/huncoding/payment-processor-course/internal/investigador/infra"
 	ledgerv1 "github.com/huncoding/payment-processor-course/proto/gen/go/ledger/v1"
 	"github.com/stretchr/testify/assert"
@@ -38,12 +39,13 @@ func (f *fakePatternStore) Search(_ context.Context, _ string, _ int) ([]infra.P
 
 func TestRegisterTools_GetAccountHistory(t *testing.T) {
 	t.Run("returns empty message when no history found", func(t *testing.T) {
-		ctx := t.Context()
+		ctx := contextdata.WithWorkspaceID(t.Context(), "workspace-1")
 		g := genkit.Init(ctx)
 
 		fakeLedger := &fakeLedgerClient{
 			historyFn: func(_ context.Context, in *ledgerv1.GetAccountHistoryRequest, _ ...grpc.CallOption) (*ledgerv1.GetAccountHistoryResponse, error) {
 				assert.Equal(t, "acc_123", in.AccountId)
+				assert.Equal(t, "workspace-1", in.WorkspaceId)
 				assert.Equal(t, int32(10), in.Limit)
 				return &ledgerv1.GetAccountHistoryResponse{Entries: nil}, nil
 			},
@@ -62,12 +64,13 @@ func TestRegisterTools_GetAccountHistory(t *testing.T) {
 	})
 
 	t.Run("formats entries correctly", func(t *testing.T) {
-		ctx := t.Context()
+		ctx := contextdata.WithWorkspaceID(t.Context(), "workspace-2")
 		g := genkit.Init(ctx)
 
 		fakeLedger := &fakeLedgerClient{
 			historyFn: func(_ context.Context, in *ledgerv1.GetAccountHistoryRequest, _ ...grpc.CallOption) (*ledgerv1.GetAccountHistoryResponse, error) {
 				assert.Equal(t, "acc_456", in.AccountId)
+				assert.Equal(t, "workspace-2", in.WorkspaceId)
 				assert.Equal(t, int32(5), in.Limit)
 				return &ledgerv1.GetAccountHistoryResponse{
 					Entries: []*ledgerv1.HistoryEntry{
@@ -98,7 +101,7 @@ func TestRegisterTools_GetAccountHistory(t *testing.T) {
 	})
 
 	t.Run("returns error when ledger client fails", func(t *testing.T) {
-		ctx := t.Context()
+		ctx := contextdata.WithWorkspaceID(t.Context(), "workspace-3")
 		g := genkit.Init(ctx)
 
 		fakeLedger := &fakeLedgerClient{
@@ -114,6 +117,21 @@ func TestRegisterTools_GetAccountHistory(t *testing.T) {
 
 		_, err := tool.RunRaw(ctx, map[string]any{"account_id": "acc-err"})
 		assert.Error(t, err)
+	})
+
+	t.Run("fails closed when workspace is absent", func(t *testing.T) {
+		ctx := t.Context()
+		g := genkit.Init(ctx)
+		fakeLedger := &fakeLedgerClient{historyFn: func(context.Context, *ledgerv1.GetAccountHistoryRequest, ...grpc.CallOption) (*ledgerv1.GetAccountHistoryResponse, error) {
+			t.Fatal("Ledger was called without a workspace")
+			return nil, nil
+		}}
+		infra.RegisterTools(g, fakeLedger, &fakeGeoResolver{}, &fakePatternStore{})
+		tool := genkit.LookupTool(g, "get_account_history")
+		require.NotNil(t, tool)
+
+		_, err := tool.RunRaw(ctx, map[string]any{"account_id": "acc-123"})
+		require.ErrorContains(t, err, "workspace_id missing")
 	})
 }
 

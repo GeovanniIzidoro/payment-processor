@@ -13,6 +13,8 @@ import (
 	"github.com/huncoding/payment-processor-course/internal/platform/kafka"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 type Repository struct {
@@ -25,12 +27,12 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	}
 }
 
-func (r *Repository) FindIdempotencyKey(ctx context.Context, key, requestHash string) (domain.Result, bool, bool, error) {
+func (r *Repository) FindIdempotencyKey(ctx context.Context, workspaceID, key, requestHash string) (domain.Result, bool, bool, error) {
 	var storedHash string
 	var responseBody []byte
 	err := r.pool.QueryRow(ctx,
-		`SELECT request_hash, response_body FROM idempotency_keys WHERE key = $1`,
-		key,
+		`SELECT request_hash, response_body FROM idempotency_keys WHERE workspace_id = $1 AND key = $2`,
+		workspaceID, key,
 	).Scan(&storedHash, &responseBody)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Result{}, false, false, nil
@@ -65,7 +67,10 @@ func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCom
 	if err != nil {
 		return fmt.Errorf("marshal idempotency response: %w", err)
 	}
+	traceCarrier := propagation.MapCarrier{}
+	otel.GetTextMapPropagator().Inject(ctx, traceCarrier)
 	paymentEvent, err := json.Marshal(map[string]any{
+		"workspace_id":      cmd.Charge.WorkspaceID,
 		"payment_id":        cmd.PaymentID,
 		"account_id":        cmd.Charge.AccountID,
 		"amount_cents":      cmd.Charge.AmountCents,
@@ -76,6 +81,7 @@ func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCom
 		"client_ip":         cmd.Charge.ClientIP,
 		"merchant_category": cmd.Charge.MerchantCategory,
 		"occurred_at":       cmd.Charge.OccurredAt,
+		"traceparent":       traceCarrier.Get("traceparent"),
 	})
 	if err != nil {
 		return fmt.Errorf("marshal payment event: %w", err)
@@ -90,10 +96,10 @@ func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCom
 	}()
 
 	tag, err := tx.Exec(ctx,
-		`INSERT INTO idempotency_keys (key, request_hash, response_body)
-		VALUES ($1, $2, $3)
-		ON CONFLICT (key) DO NOTHING`,
-		cmd.Charge.IdempotencyKey, cmd.RequestHash, resultBody)
+		`INSERT INTO idempotency_keys (workspace_id, key, request_hash, response_body)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (workspace_id, key) DO NOTHING`,
+		cmd.Charge.WorkspaceID, cmd.Charge.IdempotencyKey, cmd.RequestHash, resultBody)
 	if err != nil {
 		return fmt.Errorf("insert idempotency key: %w", err)
 	}
@@ -104,15 +110,23 @@ func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCom
 	// Ensure both customer and settlement accounts exist so any valid sandbox
 	// UUID authorizes on the first attempt even after a clean DB start.
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO accounts (id, owner_name, currency)
-		VALUES ($1, $2, $3)
+		`INSERT INTO accounts (id, owner_name, currency, workspace_id)
+		VALUES ($1, $2, $3, $4)
 		ON CONFLICT (id) DO NOTHING`,
-		cmd.Charge.AccountID, sandboxAccountName(cmd.Charge.AccountID), currency); err != nil {
+		cmd.Charge.AccountID, sandboxAccountName(cmd.Charge.AccountID), currency, cmd.Charge.WorkspaceID); err != nil {
 		return fmt.Errorf("ensure customer account: %w", err)
 	}
+	var accountWorkspaceID string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(workspace_id::text, '') FROM accounts WHERE id = $1`, cmd.Charge.AccountID).Scan(&accountWorkspaceID); err != nil {
+		return fmt.Errorf("verify customer account workspace: %w", err)
+	}
+	if accountWorkspaceID != cmd.Charge.WorkspaceID {
+		return domain.ErrAccountWorkspaceMismatch
+	}
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO accounts (id, owner_name, currency)
-		VALUES ($1, $2, 'BRL')
+		`INSERT INTO accounts (id, owner_name, currency, workspace_id)
+		VALUES ($1, $2, 'BRL', NULL)
+		-- Merchant settlement is a shared internal ledger account, not a customer account.
 		ON CONFLICT (id) DO NOTHING`,
 		domain.MerchantSettlementAccount, "merchant settlement"); err != nil {
 		return fmt.Errorf("ensure settlement account: %w", err)
@@ -124,10 +138,10 @@ func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCom
 	}
 	_, err = tx.Exec(ctx,
 		`INSERT INTO payments (
-			id, account_id, card_fingerprint, amount_cents, currency, status,
+			id, account_id, workspace_id, card_fingerprint, amount_cents, currency, status,
 			risk_score, reasons, client_ip, merchant_category, created_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-		cmd.PaymentID, cmd.Charge.AccountID, cmd.Charge.CardFingerprint,
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		cmd.PaymentID, cmd.Charge.AccountID, cmd.Charge.WorkspaceID, cmd.Charge.CardFingerprint,
 		cmd.Charge.AmountCents, currency, cmd.Decision.Status,
 		cmd.Decision.RiskScore, reasons, cmd.Charge.ClientIP,
 		cmd.Charge.MerchantCategory, cmd.Charge.OccurredAt)
@@ -157,10 +171,12 @@ func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCom
 		}
 
 		reviewEvent, err := json.Marshal(map[string]any{
-			"payment_id": cmd.PaymentID,
-			"step":       "created",
-			"detail":     strings.Join(cmd.Decision.Reasons, ", "),
-			"at":         cmd.Charge.OccurredAt,
+			"workspace_id": cmd.Charge.WorkspaceID,
+			"payment_id":   cmd.PaymentID,
+			"step":         "created",
+			"detail":       strings.Join(cmd.Decision.Reasons, ", "),
+			"at":           cmd.Charge.OccurredAt,
+			"traceparent":  traceCarrier.Get("traceparent"),
 		})
 		if err != nil {
 			return fmt.Errorf("marshal review event: %w", err)
@@ -178,14 +194,41 @@ func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCom
 	return nil
 }
 
-func (r *Repository) AccountHistory(ctx context.Context, accountID string, limit int) ([]usecase.HistoryEntry, error) {
+// EnsureAccountAccess creates a sandbox account on first use, or verifies that
+// an existing account belongs to the caller's workspace before any PSP charge.
+func (r *Repository) EnsureAccountAccess(ctx context.Context, workspaceID, accountID, currency string) error {
+	if _, err := uuid.Parse(accountID); err != nil {
+		return domain.ErrInvalidAccountID
+	}
+	currency = strings.ToUpper(strings.TrimSpace(currency))
+	if len(currency) != 3 {
+		return domain.ErrInvalidCurrency
+	}
+	if _, err := r.pool.Exec(ctx, `
+		INSERT INTO accounts (id, owner_name, currency, workspace_id)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (id) DO NOTHING
+	`, accountID, sandboxAccountName(accountID), currency, workspaceID); err != nil {
+		return fmt.Errorf("ensure sandbox account: %w", err)
+	}
+	var accountWorkspaceID string
+	if err := r.pool.QueryRow(ctx, `SELECT COALESCE(workspace_id::text, '') FROM accounts WHERE id = $1`, accountID).Scan(&accountWorkspaceID); err != nil {
+		return fmt.Errorf("load account workspace: %w", err)
+	}
+	if accountWorkspaceID != workspaceID {
+		return domain.ErrAccountWorkspaceMismatch
+	}
+	return nil
+}
+
+func (r *Repository) AccountHistory(ctx context.Context, workspaceID, accountID string, limit int) ([]usecase.HistoryEntry, error) {
 	rows, err := r.pool.Query(ctx,
 		`SELECT id, amount_cents, currency, status, merchant_category, client_ip, created_at
 		FROM payments
-		WHERE account_id = $1
+		WHERE workspace_id = $1 AND account_id = $2
 		ORDER BY created_at DESC
-		LIMIT $2`,
-		accountID, limit)
+		LIMIT $3`,
+		workspaceID, accountID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("query account history: %w", err)
 	}
@@ -208,13 +251,13 @@ func (r *Repository) AccountHistory(ctx context.Context, accountID string, limit
 	return entries, nil
 }
 
-func (r *Repository) CreateAccount(ctx context.Context, ownerName, currency string) (usecase.AccountEntry, error) {
+func (r *Repository) CreateAccount(ctx context.Context, workspaceID, ownerName, currency string) (usecase.AccountEntry, error) {
 	var account usecase.AccountEntry
 	err := r.pool.QueryRow(ctx,
-		`INSERT INTO accounts (owner_name, currency)
-		VALUES ($1, $2)
+		`INSERT INTO accounts (owner_name, currency, workspace_id)
+		VALUES ($1, $2, $3)
 		RETURNING id::text, owner_name, currency, created_at`,
-		ownerName, currency,
+		ownerName, currency, workspaceID,
 	).Scan(&account.AccountID, &account.OwnerName, &account.Currency, &account.CreatedAt)
 	if err != nil {
 		return usecase.AccountEntry{}, fmt.Errorf("create account: %w", err)
@@ -222,19 +265,19 @@ func (r *Repository) CreateAccount(ctx context.Context, ownerName, currency stri
 	return account, nil
 }
 
-func (r *Repository) ListAccounts(ctx context.Context, limit int) ([]usecase.AccountEntry, error) {
+func (r *Repository) ListAccounts(ctx context.Context, workspaceID string, limit int) ([]usecase.AccountEntry, error) {
 	// Keep legacy demo accounts available to historical payments, but don't offer them as registered customer accounts.
 	rows, err := r.pool.Query(ctx,
 		`SELECT id::text, owner_name, currency, created_at
 		FROM accounts
-		WHERE id NOT IN (
+		WHERE workspace_id = $2 AND id NOT IN (
 			$1::uuid,
 			'00000000-0000-0000-0000-000000000002'::uuid,
 			'00000000-0000-0000-0000-000000000003'::uuid
 		)
 		ORDER BY created_at DESC, id DESC
-		LIMIT $2`,
-		domain.MerchantSettlementAccount, limit,
+		LIMIT $3`,
+		domain.MerchantSettlementAccount, workspaceID, limit,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list accounts: %w", err)
@@ -255,18 +298,18 @@ func (r *Repository) ListAccounts(ctx context.Context, limit int) ([]usecase.Acc
 	return accounts, nil
 }
 
-func (r *Repository) ListReviews(ctx context.Context, status string, limit int) ([]usecase.ReviewEntry, error) {
+func (r *Repository) ListReviews(ctx context.Context, workspaceID, status string, limit int) ([]usecase.ReviewEntry, error) {
 	rows, err := r.pool.Query(ctx,
 		`SELECT rv.payment_id, rv.status, rv.report, rv.recommendation, rv.decision,
-			rv.decided_by, p.account_id, a.owner_name, p.amount_cents, p.currency,
+			rv.decided_by, rv.decision_reason, p.account_id, a.owner_name, p.amount_cents, p.currency,
 			p.merchant_category, p.risk_score, rv.created_at, rv.updated_at
 		FROM reviews rv
 		JOIN payments p ON p.id = rv.payment_id
 		JOIN accounts a ON a.id = p.account_id
-		WHERE $1 = '' OR rv.status = $1
+		WHERE p.workspace_id = $1 AND ($2 = '' OR rv.status = $2)
 		ORDER BY rv.created_at DESC
-		LIMIT $2`,
-		status, limit)
+		LIMIT $3`,
+		workspaceID, status, limit)
 	if err != nil {
 		return nil, fmt.Errorf("query reviews: %w", err)
 	}
@@ -277,12 +320,34 @@ func (r *Repository) ListReviews(ctx context.Context, status string, limit int) 
 		var review usecase.ReviewEntry
 		if err := rows.Scan(
 			&review.PaymentID, &review.Status, &review.Report, &review.Recommendation,
-			&review.Decision, &review.DecideBy, &review.AccountID, &review.AccountName, &review.AmountCents,
+			&review.Decision, &review.DecideBy, &review.DecisionReason, &review.AccountID, &review.AccountName, &review.AmountCents,
 			&review.Currency, &review.MerchantCategory, &review.RiskScore,
 			&review.CreatedAt, &review.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan review: %w", err)
 		}
+		historyRows, err := r.pool.Query(ctx, `
+			SELECT decision, operator, reason, created_at
+			FROM review_decision_history
+			WHERE workspace_id = $1 AND payment_id = $2
+			ORDER BY created_at, id
+		`, workspaceID, review.PaymentID)
+		if err != nil {
+			return nil, fmt.Errorf("query review decision history: %w", err)
+		}
+		for historyRows.Next() {
+			var item usecase.DecisionHistoryEntry
+			if err := historyRows.Scan(&item.Decision, &item.Operator, &item.Reason, &item.CreatedAt); err != nil {
+				historyRows.Close()
+				return nil, fmt.Errorf("scan review decision history: %w", err)
+			}
+			review.DecisionHistory = append(review.DecisionHistory, item)
+		}
+		if err := historyRows.Err(); err != nil {
+			historyRows.Close()
+			return nil, fmt.Errorf("read review decision history: %w", err)
+		}
+		historyRows.Close()
 		reviews = append(reviews, review)
 	}
 	if err := rows.Err(); err != nil {
@@ -291,14 +356,15 @@ func (r *Repository) ListReviews(ctx context.Context, status string, limit int) 
 	return reviews, nil
 }
 
-func (r *Repository) RecentPayments(ctx context.Context, limit int) ([]usecase.PaymentEntry, error) {
+func (r *Repository) RecentPayments(ctx context.Context, workspaceID string, limit int) ([]usecase.PaymentEntry, error) {
 	rows, err := r.pool.Query(ctx,
 		`SELECT id, account_id, amount_cents, currency, status, risk_score,
 			reasons, merchant_category, created_at
 		FROM payments
+		WHERE workspace_id = $1
 		ORDER BY created_at DESC
-		LIMIT $1`,
-		limit)
+		LIMIT $2`,
+		workspaceID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("query recent payments: %w", err)
 	}
