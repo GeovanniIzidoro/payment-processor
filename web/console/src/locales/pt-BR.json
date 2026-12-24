@@ -322,15 +322,28 @@
     "machineTranslated": "Tradução automática · PT-BR",
     "originalLanguage": "Texto original · EN",
     "translationUnavailable": "A tradução não está disponível; exibindo o texto original.",
+    "technicalReason": "Ver código técnico",
+    "unknownRiskSignal": "Sinal de risco adicional",
+    "unknownRiskSignalDescription": "O serviço de risco enviou um sinal novo que esta versão do console ainda não descreve.",
     "riskSignals": {
-      "fast_rules_passed": "Regras rápidas concluídas",
-      "ml_score_confident": "Modelo de risco com resultado confiável",
-      "card_blocklisted": "Cartão bloqueado",
-      "ambiguous_score_manual_review": "Pontuação ambígua; exige análise humana",
-      "ml_stage_skipped": "Etapa do modelo de risco ignorada",
-      "fraud_service_unavailable": "Serviço antifraude indisponível",
-      "geo_lookup_failed": "Não foi possível consultar a localização",
-      "semantic_cache_hit": "Correspondência encontrada no histórico de risco"
+      "fast_rules_passed": "Verificações básicas aprovadas",
+      "ml_score_confident": "Modelo de risco chegou a um resultado claro",
+      "card_blocklisted": "Cartão consta na lista de bloqueio",
+      "ambiguous_score_manual_review": "Pontuação de risco inconclusiva",
+      "ml_stage_skipped": "Modelo de risco não foi executado",
+      "fraud_service_unavailable": "Verificação antifraude indisponível",
+      "geo_lookup_failed": "Não foi possível verificar a localização",
+      "semantic_cache_hit": "Atividade passada semelhante encontrada"
+    },
+    "riskSignalDescriptions": {
+      "fast_rules_passed": "As verificações automáticas iniciais não encontraram uma regra que bloqueie o pagamento. Outras verificações ainda podem sinalizá-lo.",
+      "ml_score_confident": "O modelo teve evidências suficientes para apresentar um resultado. Consulte a pontuação e o relatório para entender o contexto.",
+      "card_blocklisted": "Este cartão corresponde a um registro bloqueado e o pagamento pode ser recusado ou precisar de análise.",
+      "ambiguous_score_manual_review": "As evidências não permitiram uma decisão automática clara; uma pessoa deve analisar o caso.",
+      "ml_stage_skipped": "O modelo de risco não participou desta análise. O resultado pode depender de outras verificações.",
+      "fraud_service_unavailable": "O serviço antifraude não respondeu e esta verificação não pôde fornecer um resultado.",
+      "geo_lookup_failed": "O serviço não conseguiu verificar a localização do pagamento. Dados ausentes não devem ser interpretados como uma localização.",
+      "semantic_cache_hit": "O sistema encontrou uma análise de risco passada semelhante. Isso é uma pista para análise, não uma prova de fraude."
     }
   },
   "payments": {

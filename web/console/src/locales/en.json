@@ -322,15 +322,28 @@
     "machineTranslated": "Machine translation · PT-BR",
     "originalLanguage": "Original text · EN",
     "translationUnavailable": "Translation is unavailable; showing the original text.",
+    "technicalReason": "View technical code",
+    "unknownRiskSignal": "Additional risk signal",
+    "unknownRiskSignalDescription": "The risk service returned a new signal without a description in this version of the console.",
     "riskSignals": {
-      "fast_rules_passed": "Fast rules completed",
-      "ml_score_confident": "Risk model returned a confident result",
-      "card_blocklisted": "Card is blocklisted",
-      "ambiguous_score_manual_review": "Ambiguous score; human review required",
-      "ml_stage_skipped": "Risk model stage was skipped",
-      "fraud_service_unavailable": "Fraud service was unavailable",
-      "geo_lookup_failed": "Location lookup failed",
-      "semantic_cache_hit": "Related risk history was found"
+      "fast_rules_passed": "Basic checks passed",
+      "ml_score_confident": "Risk model returned a clear result",
+      "card_blocklisted": "Card is on the blocklist",
+      "ambiguous_score_manual_review": "Risk score was unclear",
+      "ml_stage_skipped": "Risk model did not run",
+      "fraud_service_unavailable": "Fraud check was unavailable",
+      "geo_lookup_failed": "Location could not be checked",
+      "semantic_cache_hit": "Similar past activity was found"
+    },
+    "riskSignalDescriptions": {
+      "fast_rules_passed": "The initial automatic checks did not find a rule that blocks this payment. Other checks can still flag it.",
+      "ml_score_confident": "The risk model had enough evidence to return a result. Review the score and investigation report for context.",
+      "card_blocklisted": "This card matches a blocked card record, so the payment may be rejected or require review.",
+      "ambiguous_score_manual_review": "The available evidence did not support a clear automatic decision, so a person should review the case.",
+      "ml_stage_skipped": "The risk model was skipped in this analysis. The final result may rely on other checks.",
+      "fraud_service_unavailable": "The fraud service did not respond, so this check could not contribute a result.",
+      "geo_lookup_failed": "The service could not verify the location for this payment. No location should be inferred from missing data.",
+      "semantic_cache_hit": "The system found a similar past risk analysis. Similarity is a clue for review, not proof of fraud."
     }
   },
   "payments": {

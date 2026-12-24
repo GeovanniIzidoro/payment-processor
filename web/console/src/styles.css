@@ -270,7 +270,14 @@ td small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px
 .amount-cell { color: var(--ink); font-weight: 600; }
 .muted-cell { color: var(--muted); }
 .reason-tags { display: flex; flex-wrap: wrap; gap: 4px; max-width: 240px; }
-.reason-pill { display: inline-flex; padding: 2px 7px; border-radius: 4px; background: var(--surface-muted); border: 1px solid var(--line); color: var(--text-secondary); font-size: 11px; font-family: ui-monospace, Consolas, monospace; }
+.reason-pill { display: inline-flex; padding: 3px 8px; border-radius: 5px; background: var(--surface-muted); border: 1px solid var(--line); color: var(--text-secondary); font-size: 11px; }
+.risk-signal-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.risk-signal-card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-muted); }
+.risk-signal-card > strong { display: block; color: var(--ink); font-size: 12px; }
+.risk-signal-card > p { margin: 4px 0 0; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
+.risk-signal-card details { margin-top: 6px; color: var(--muted); font-size: 10px; }
+.risk-signal-card summary { width: fit-content; cursor: pointer; }
+.risk-signal-card code { display: inline-block; margin-top: 4px; padding: 2px 5px; border-radius: 4px; background: var(--surface); color: var(--text-secondary); font-family: ui-monospace, Consolas, monospace; font-size: 10px; }
 .row-action { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; color: var(--muted); background: transparent; }
 .row-action:hover { color: var(--brand); background: var(--brand-soft); }
 .row-action .icon { width: 15px; height: 15px; }

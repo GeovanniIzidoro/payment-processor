@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { ArrowDownUp, ArrowRight, Inbox, Plus } from 'lucide-react'
 import type { Payment, Review } from '../domain/models'
+import { RiskSignalLabel } from '../ui/RiskSignals'
 
 export function ReviewTable({ reviews, hasAnyReviews, onSelect, onCreate }: {
   reviews: Review[]
@@ -22,7 +23,7 @@ export function PaymentTable({ payments, hasAnyPayments, onSelect, onCreate }: {
   const { t, i18n } = useTranslation()
   const currentLocale = locale(i18n.resolvedLanguage)
   if (!payments.length) return <EmptyState kind="payment" hasAny={hasAnyPayments} onCreate={onCreate} />
-  return <div className="table-scroll"><table><thead><tr><th>{t('reviews.payment')}</th><th>{t('payments.account')}</th><th>{t('reviews.amount')}</th><th>{t('reviews.risk')}</th><th>{t('payments.reasons')}</th><th>{t('payments.decision')}</th><th>{t('payments.time')}</th></tr></thead><tbody>{payments.map((payment) => <tr key={payment.payment_id} className="clickable-row" onClick={() => onSelect(payment)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(payment) } }} tabIndex={0}><td><span className="payment-ref">{shortId(payment.payment_id)}</span><small>{payment.merchant_category}</small></td><td className="muted-cell" title={payment.account_id}>{shortId(payment.account_id)}</td><td className="amount-cell">{money(payment.amount_cents, payment.currency, currentLocale)}</td><td><RiskScore score={payment.risk_score} /></td><td><div className="reason-tags">{payment.reasons.length ? payment.reasons.slice(0, 2).map((reason) => <span className="reason-pill" key={reason}>{reason}</span>) : <span className="muted-cell">{t('common.notAvailable')}</span>}</div></td><td><StatusBadge value={payment.status} /></td><td className="muted-cell">{relativeTime(payment.created_at_unix_ms, currentLocale, t('common.justNow'))}</td></tr>)}</tbody></table></div>
+  return <div className="table-scroll"><table><thead><tr><th>{t('reviews.payment')}</th><th>{t('payments.account')}</th><th>{t('reviews.amount')}</th><th>{t('reviews.risk')}</th><th>{t('payments.reasons')}</th><th>{t('payments.decision')}</th><th>{t('payments.time')}</th></tr></thead><tbody>{payments.map((payment) => <tr key={payment.payment_id} className="clickable-row" onClick={() => onSelect(payment)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(payment) } }} tabIndex={0}><td><span className="payment-ref">{shortId(payment.payment_id)}</span><small>{payment.merchant_category}</small></td><td className="muted-cell" title={payment.account_id}>{shortId(payment.account_id)}</td><td className="amount-cell">{money(payment.amount_cents, payment.currency, currentLocale)}</td><td><RiskScore score={payment.risk_score} /></td><td><div className="reason-tags">{payment.reasons.length ? payment.reasons.slice(0, 2).map((reason) => <RiskSignalLabel reason={reason} key={reason} />) : <span className="muted-cell">{t('common.notAvailable')}</span>}</div></td><td><StatusBadge value={payment.status} /></td><td className="muted-cell">{relativeTime(payment.created_at_unix_ms, currentLocale, t('common.justNow'))}</td></tr>)}</tbody></table></div>
 }
 
 function EmptyState({ kind, hasAny, onCreate }: { kind: 'payment' | 'review'; hasAny: boolean; onCreate?: () => void }) {

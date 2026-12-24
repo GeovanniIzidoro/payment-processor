@@ -44,6 +44,7 @@ import { useConsoleData } from './hooks/useConsoleData'
 import type { FeedRow } from './hooks/useConsoleData'
 import { GlobalSearch } from './search/GlobalSearch'
 import { useDialogFocus } from './ui/useDialogFocus'
+import { RiskSignalList } from './ui/RiskSignals'
 import { PaymentTable, ReviewTable } from './pages/PaymentTables'
 
 const gatewayAdapter = new HttpGatewayAdapter()
@@ -932,11 +933,7 @@ function PaymentDetailModal({ payment, review, onClose }: { payment: Payment; re
           <div>
             <dt>{t('reviews.reasons')}</dt>
             <dd>
-              {payment.reasons.length ? (
-                <span className="reason-tags">
-                  {payment.reasons.map((reason) => <span className="reason-pill" key={reason}>{reason}</span>)}
-                </span>
-              ) : t('payments.noReasons')}
+              {payment.reasons.length ? <RiskSignalList signals={payment.reasons} /> : t('payments.noReasons')}
             </dd>
           </div>
         </dl>
@@ -1077,9 +1074,7 @@ function ReviewDrawer({
               <div className="drawer-section-title">
                 <div><h3>{t('reviews.reasons')}</h3></div>
               </div>
-              <div className="reason-tags">
-                {reasons.map((reason) => <span className="reason-pill" key={reason}>{reason}</span>)}
-              </div>
+              <RiskSignalList signals={reasons} />
             </section>
           )}
 
@@ -1158,18 +1153,10 @@ function InvestigationSummary({ review }: { review: Review }) {
   const recommendation = review.recommendation
     ? t(`recommendation.${review.recommendation}`, { defaultValue: review.recommendation })
     : t('reviews.awaitingInvestigation')
-  const signals = review.reasons ?? []
-  const labelForSignal = (signal: string) => {
-    const key = signal.split(':', 1)[0]
-    const translated = t(`reviews.riskSignals.${key}`, { defaultValue: '' })
-    return translated || signal.replaceAll('_', ' ')
-  }
-
   return (
     <div className="investigation-summary">
       <strong>{t('reviews.translatedSummary')}</strong>
       <p>{t('reviews.translatedSummaryIntro', { recommendation })}</p>
-      {signals.length > 0 && <ul>{signals.map((signal) => <li key={signal}>{labelForSignal(signal)}</li>)}</ul>}
       {review.report && <section className="investigation-report" aria-label={t('reviews.report')}>
         <div className="investigation-report-heading"><strong>{t('reviews.report')}</strong><div className="report-language-switch" role="group" aria-label={t('reviews.reportLanguage')}>
           <button type="button" aria-pressed={reportLanguage === 'pt-BR'} onClick={() => setSelectedReportLanguage('pt-BR')}>PT-BR</button>
@@ -1180,7 +1167,7 @@ function InvestigationSummary({ review }: { review: Review }) {
         {reportLanguage === 'pt-BR' && !review.report_pt_br && <p className="muted-cell" role="status">{t('reviews.translationUnavailable')}</p>}
         <details><summary>{t('reviews.originalReport')}</summary><div className="report-card">{review.report}</div></details>
       </section>}
-      {!review.report && signals.length === 0 && <p className="muted-cell">{t('reviews.reportPending')}</p>}
+      {!review.report && !(review.reasons?.length) && <p className="muted-cell">{t('reviews.reportPending')}</p>}
     </div>
   )
 }
