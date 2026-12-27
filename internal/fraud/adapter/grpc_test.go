@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/huncoding/payment-processor-course/internal/fraude/domain"
-	"github.com/huncoding/payment-processor-course/internal/fraude/usecase"
+	"github.com/huncoding/payment-processor-course/internal/fraud/domain"
+	"github.com/huncoding/payment-processor-course/internal/fraud/usecase"
 	fraudv1 "github.com/huncoding/payment-processor-course/proto/gen/go/fraud/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

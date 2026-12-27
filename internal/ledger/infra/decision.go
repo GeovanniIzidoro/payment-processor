@@ -69,9 +69,11 @@ func (r *Repository) ApplyDecision(ctx context.Context, cmd usecase.DecisionComm
 
 	_, err = tx.Exec(ctx,
 		`UPDATE payments SET status = $2,
-			processor_state = CASE WHEN $2 = 'approved' THEN 'succeeded' ELSE 'not_charged' END
+			processor_state = CASE WHEN $2 = 'approved' THEN 'succeeded' ELSE 'not_charged' END,
+			processor_reference = CASE WHEN $2 = 'approved' THEN NULLIF($3, '') ELSE NULL END,
+			processor_status = CASE WHEN $2 = 'approved' THEN NULLIF($4, '') ELSE NULL END
 		 WHERE id = $1 AND status = 'manual_review'`,
-		cmd.PaymentID, cmd.Decision)
+		cmd.PaymentID, cmd.Decision, cmd.Processor.Reference, cmd.Processor.Status)
 	if err != nil {
 		return false, fmt.Errorf("update payment: %w", err)
 	}
@@ -110,14 +112,15 @@ func (r *Repository) ApplyDecision(ctx context.Context, cmd usecase.DecisionComm
 
 	reviewEventID := uuid.New()
 	step, err := json.Marshal(map[string]any{
-		"event_id":     reviewEventID.String(),
-		"workspace_id": cmd.WorkspaceID,
-		"payment_id":   cmd.PaymentID,
-		"step":         "human_decision",
-		"detail":       fmt.Sprintf("%s by %s", cmd.Decision, cmd.Operator),
-		"at":           cmd.DecideAt,
-		"reason":       cmd.Reason,
-		"traceparent":  traceparent(ctx),
+		"event_version": 1,
+		"event_id":      reviewEventID.String(),
+		"workspace_id":  cmd.WorkspaceID,
+		"payment_id":    cmd.PaymentID,
+		"step":          "human_decision",
+		"detail":        fmt.Sprintf("%s by %s", cmd.Decision, cmd.Operator),
+		"at":            cmd.DecideAt,
+		"reason":        cmd.Reason,
+		"traceparent":   traceparent(ctx),
 	})
 	if err != nil {
 		return false, fmt.Errorf("marshal decision step: %w", err)

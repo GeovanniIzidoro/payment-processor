@@ -121,8 +121,15 @@ so Gateway and Ledger can safely start together.
 The auth endpoints are public by design; the payment and review routes
 under `/v1/` require a valid session. `/healthz` and `/metrics` remain
 public operational endpoints. This adds identity and access control
-to the existing shared operations console; payment and review records
-are not partitioned by user account.
+to the operations console. Payment, account, and review records are scoped
+to a workspace; every request resolves a workspace membership before the
+ledger query or mutation.
+
+Approved payments persist the processor reference and returned status.
+The payment ID is deterministic within a workspace for a given
+`Idempotency-Key`, so retries use the same Stripe idempotency key after a
+timeout. The scheduled reconciler retrieves persisted Stripe PaymentIntents
+and records the last remote status without changing ledger decisions.
 
 | Endpoint | Purpose |
 |---|---|

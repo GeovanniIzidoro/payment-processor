@@ -122,6 +122,46 @@ SELECT count(*) FROM outbox WHERE published_at < now() - interval '30 days';
 SELECT payment_id, status, left(report, 80) FROM reviews ORDER BY created_at DESC LIMIT 10;
 ```
 
+### Reconcile directly with Stripe
+
+Set the Stripe **test-mode** secret key in `STRIPE_API_KEY`, then run a
+one-shot check. It retrieves up to 100 persisted PaymentIntents, records the
+remote status and timestamp, and exits non-zero if it finds a mismatch or a
+retrieval error. It never changes payment or ledger decisions.
+
+```powershell
+$env:STRIPE_API_KEY = "sk_test_..."
+$env:DATABASE_URL = "postgres://postgres:postgres@localhost:5432/payments?sslmode=disable"
+go run ./cmd/ledger reconcile
+```
+
+With the local Compose stack, put the key in the repository `.env` and run:
+
+```powershell
+docker compose up -d --build ledger
+docker compose exec ledger /service reconcile
+```
+
+The normal ledger process also reconciles a bounded batch every minute.
+Fake-processor payments are skipped. Legacy approved rows without a saved
+reference are searched by their `payment_id` metadata; an empty result is
+reported as unresolved and retried later because Stripe Search is eventually
+consistent. New rows use the stored PaymentIntent reference directly. A
+mismatch is reported for operator investigation; this routine does not
+refund, recapture, or rewrite local decisions. Search can lag, so a missing
+result is never treated as proof that Stripe did not create the intent.
+To inspect the affected records after a non-zero result:
+
+```sql
+SELECT id, processor_reference, processor_status, processor_remote_status,
+       processor_reconciled_at
+FROM payments
+WHERE status = 'approved'
+  AND (processor_reference IS NULL
+   OR (processor_remote_status IS NOT NULL AND processor_remote_status <> processor_status))
+ORDER BY processor_reconciled_at NULLS FIRST, created_at DESC;
+```
+
 ## Kafka inspection
 
 ```bash

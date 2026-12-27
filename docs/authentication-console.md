@@ -63,14 +63,15 @@ STARTTLS, and sets the Secure cookie flag. Keep SMTP credentials in
 environment files excluded from Git. No provider has been selected or
 charged automatically.
 
-## Existing behavior and limitations
+## Workspace data boundaries
 
-The current payment/review data model is shared across authenticated
-accounts. Authentication protects the console and API but does not add
-tenant-level ownership or data partitioning. Keep this project in its
-private demo environment; do not use real financial or personal data
-until authorization scopes, account ownership and production operations
-are designed separately.
+Accounts, payments, reviews, and live events are scoped by workspace.
+The Gateway validates membership and role for the selected workspace, and
+the Ledger queries include that workspace in their database predicates.
+Legacy rows were assigned to the original workspace by migration
+`00011_isolate_legacy_workspace.sql`; newly created customer data is never
+visible across workspaces. Internal settlement ledger accounts remain
+shared infrastructure and are not exposed as customer accounts.
 
 ## Validation
 

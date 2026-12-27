@@ -39,7 +39,13 @@ type FraudScorer interface {
 // PaymentProcessor is the external PSP port. Implementations must be
 // idempotent on their side kayed by payment id.
 type PaymentProcessor interface {
-	Charge(ctx context.Context, paymentID string, c domain.Charge) error
+	Charge(ctx context.Context, paymentID string, c domain.Charge) (ProcessorResult, error)
+}
+
+// ProcessorResult is the durable provider identity and status returned by a PSP.
+type ProcessorResult struct {
+	Reference string
+	Status    string
 }
 
 type Repository interface {
@@ -73,6 +79,7 @@ type PersistCommand struct {
 	Decision    domain.Decision
 	Entries     []domain.Entry
 	RequestHash string
+	Processor   ProcessorResult
 }
 
 // PaymentEntry is a read model row for payment attempts
@@ -199,14 +206,20 @@ func (a *Authorizer) Authorize(ctx context.Context, charge domain.Charge) (domai
 		return domain.Result{}, err
 	}
 
-	paymentID := uuid.NewString()
+	// Derive the payment identity from the tenant-scoped idempotency key. A
+	// retry after a timeout therefore uses the same Stripe idempotency key.
+	stableKey := charge.WorkspaceID + "\x00" + charge.IdempotencyKey
+	paymentID := uuid.NewSHA1(uuid.NameSpaceURL, []byte(stableKey)).String()
 	decision := a.scoreWithBudget(ctx, paymentID, charge)
 
 	var entries []domain.Entry
+	processorResult := ProcessorResult{}
 	if decision.Status == domain.StatusApproved {
-		if err := a.processor.Charge(ctx, paymentID, charge); err != nil {
+		result, err := a.processor.Charge(ctx, paymentID, charge)
+		if err != nil {
 			return domain.Result{}, fmt.Errorf("payment processor: %w", err)
 		}
+		processorResult = result
 		entries = domain.EntriesFor(charge)
 	}
 
@@ -216,6 +229,7 @@ func (a *Authorizer) Authorize(ctx context.Context, charge domain.Charge) (domai
 		Decision:    decision,
 		Entries:     entries,
 		RequestHash: requestHash,
+		Processor:   processorResult,
 	}
 	if err := a.repo.PersistDecision(ctx, cmd); err != nil {
 		return domain.Result{}, fmt.Errorf("persist decision: %w", err)

@@ -13,8 +13,8 @@ import (
 
 	"github.com/huncoding/payment-processor-course/internal/fraud/adapter"
 	"github.com/huncoding/payment-processor-course/internal/fraud/infra"
-	"github.com/huncoding/payment-processor-course/internal/fraude/domain"
-	"github.com/huncoding/payment-processor-course/internal/fraude/usecase"
+	"github.com/huncoding/payment-processor-course/internal/fraud/domain"
+	"github.com/huncoding/payment-processor-course/internal/fraud/usecase"
 	"github.com/huncoding/payment-processor-course/internal/platform/config"
 	"github.com/huncoding/payment-processor-course/internal/platform/logging"
 	"github.com/huncoding/payment-processor-course/internal/platform/metrics"

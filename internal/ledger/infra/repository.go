@@ -71,6 +71,7 @@ func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCom
 	otel.GetTextMapPropagator().Inject(ctx, traceCarrier)
 	paymentEventID := uuid.New()
 	paymentEvent, err := json.Marshal(map[string]any{
+		"event_version":     1,
 		"event_id":          paymentEventID.String(),
 		"workspace_id":      cmd.Charge.WorkspaceID,
 		"payment_id":        cmd.PaymentID,
@@ -145,12 +146,14 @@ func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCom
 	_, err = tx.Exec(ctx,
 		`INSERT INTO payments (
 			id, account_id, workspace_id, card_fingerprint, amount_cents, currency, status,
-			risk_score, reasons, client_ip, merchant_category, created_at, processor_state
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+			risk_score, reasons, client_ip, merchant_category, created_at, processor_state,
+			processor_reference, processor_status
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULLIF($14, ''), NULLIF($15, ''))`,
 		cmd.PaymentID, cmd.Charge.AccountID, cmd.Charge.WorkspaceID, cmd.Charge.CardFingerprint,
 		cmd.Charge.AmountCents, currency, cmd.Decision.Status,
 		cmd.Decision.RiskScore, reasons, cmd.Charge.ClientIP,
-		cmd.Charge.MerchantCategory, cmd.Charge.OccurredAt, processorState)
+		cmd.Charge.MerchantCategory, cmd.Charge.OccurredAt, processorState,
+		cmd.Processor.Reference, cmd.Processor.Status)
 	if err != nil {
 		return fmt.Errorf("insert payment: %w", err)
 	}
@@ -178,13 +181,14 @@ func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCom
 
 		reviewEventID := uuid.New()
 		reviewEvent, err := json.Marshal(map[string]any{
-			"event_id":     reviewEventID.String(),
-			"workspace_id": cmd.Charge.WorkspaceID,
-			"payment_id":   cmd.PaymentID,
-			"step":         "created",
-			"detail":       strings.Join(cmd.Decision.Reasons, ", "),
-			"at":           cmd.Charge.OccurredAt,
-			"traceparent":  traceCarrier.Get("traceparent"),
+			"event_version": 1,
+			"event_id":      reviewEventID.String(),
+			"workspace_id":  cmd.Charge.WorkspaceID,
+			"payment_id":    cmd.PaymentID,
+			"step":          "created",
+			"detail":        strings.Join(cmd.Decision.Reasons, ", "),
+			"at":            cmd.Charge.OccurredAt,
+			"traceparent":   traceCarrier.Get("traceparent"),
 		})
 		if err != nil {
 			return fmt.Errorf("marshal review event: %w", err)

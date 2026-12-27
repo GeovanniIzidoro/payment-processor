@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/huncoding/payment-processor-course/internal/fraude/domain"
+	"github.com/huncoding/payment-processor-course/internal/fraud/domain"
 )
 
 //go:embed default_model.json

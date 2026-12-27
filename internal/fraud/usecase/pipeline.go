@@ -11,7 +11,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/huncoding/payment-processor-course/internal/fraude/domain"
+	"github.com/huncoding/payment-processor-course/internal/fraud/domain"
 	"github.com/huncoding/payment-processor-course/pkg/batch"
 	"github.com/huncoding/payment-processor-course/pkg/fsm"
 	"github.com/huncoding/payment-processor-course/pkg/memcache"

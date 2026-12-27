@@ -88,13 +88,13 @@ func TestStripeProcessorCharge(t *testing.T) {
 				}
 				return &http.Response{
 					StatusCode: tt.statusCode,
-					Body:       io.NopCloser(strings.NewReader("")),
+					Body:       io.NopCloser(strings.NewReader(`{"id":"pi_test","status":"succeeded"}`)),
 					Header:     make(http.Header),
 					Request:    req,
 				}, nil
 			})}
 
-			err := processor.Charge(context.Background(), "payment-1", domain.Charge{
+			result, err := processor.Charge(context.Background(), "payment-1", domain.Charge{
 				AmountCents: 1250,
 				Currency:    "BRL",
 			})
@@ -106,6 +106,9 @@ func TestStripeProcessorCharge(t *testing.T) {
 			}
 			if err != nil {
 				t.Fatalf("Charge() error = %v", err)
+			}
+			if result.Reference != "pi_test" || result.Status != "succeeded" {
+				t.Fatalf("Charge() result = %+v", result)
 			}
 		})
 	}
@@ -120,8 +123,46 @@ func TestStripeProcessorChargeReturnsTransportError(t *testing.T) {
 		})},
 	}
 
-	err := processor.Charge(context.Background(), "payment-1", domain.Charge{AmountCents: 100, Currency: "USD"})
+	_, err := processor.Charge(context.Background(), "payment-1", domain.Charge{AmountCents: 100, Currency: "USD"})
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("Charge() error = %v, want %v", err, wantErr)
+	}
+}
+
+func TestStripeProcessorRetrieve(t *testing.T) {
+	processor := &StripeProcessor{apiKey: "test-key", client: &http.Client{Transport: processorRoundTripper(func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodGet || req.URL.Path != "/v1/payment_intents/pi_test" {
+			t.Fatalf("request = %s %s", req.Method, req.URL)
+		}
+		if got := req.Header.Get("Authorization"); got != "Bearer test-key" {
+			t.Fatalf("Authorization = %q", got)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"id":"pi_test","status":"succeeded"}`)), Header: make(http.Header), Request: req}, nil
+	})}}
+	got, err := processor.Retrieve(context.Background(), "pi_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Reference != "pi_test" || got.Status != "succeeded" {
+		t.Fatalf("Retrieve() = %+v", got)
+	}
+}
+
+func TestStripeProcessorFindPaymentIntentByPaymentID(t *testing.T) {
+	processor := &StripeProcessor{apiKey: "test-key", client: &http.Client{Transport: processorRoundTripper(func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodGet || req.URL.Path != "/v1/payment_intents/search" {
+			t.Fatalf("request = %s %s", req.Method, req.URL)
+		}
+		if got := req.URL.Query().Get("query"); !strings.Contains(got, `metadata["payment_id"]`) || !strings.Contains(got, "payment-1") {
+			t.Fatalf("search query = %q", got)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"data":[{"id":"pi_test","status":"succeeded"}]}`)), Header: make(http.Header), Request: req}, nil
+	})}}
+	got, found, err := processor.FindPaymentIntentByPaymentID(context.Background(), "payment-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found || got.Reference != "pi_test" || got.Status != "succeeded" {
+		t.Fatalf("search result = %+v found=%v", got, found)
 	}
 }

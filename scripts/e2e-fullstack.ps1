@@ -86,6 +86,12 @@ try {
     $paymentResponse = Invoke-WebRequest -Uri "$gatewayURL/v1/payments" -Method Post -ContentType 'application/json' -Headers ($workspaceHeaders + @{ 'Idempotency-Key' = "outbox-$suffix" }) -Body (@{ account_id = $account.account_id; card_fingerprint = 'fp_demo_ok'; amount_cents = 1250; currency = 'BRL'; merchant_category = 'electronics' } | ConvertTo-Json -Compress) -WebSession $session -UseBasicParsing
     if ($paymentResponse.StatusCode -ne 201) { throw "Payment returned $($paymentResponse.StatusCode) while Kafka was unavailable." }
     $payment = $paymentResponse.Content | ConvertFrom-Json
+    $retryResponse = Invoke-WebRequest -Uri "$gatewayURL/v1/payments" -Method Post -ContentType 'application/json' -Headers ($workspaceHeaders + @{ 'Idempotency-Key' = "outbox-$suffix" }) -Body (@{ account_id = $account.account_id; card_fingerprint = 'fp_demo_ok'; amount_cents = 1250; currency = 'BRL'; merchant_category = 'electronics' } | ConvertTo-Json -Compress) -WebSession $session -UseBasicParsing
+    $retryPayment = $retryResponse.Content | ConvertFrom-Json
+    if ($retryResponse.StatusCode -ne 201 -or $retryPayment.payment_id -ne $payment.payment_id) { throw 'Retry with the same idempotency key did not return the original payment.' }
+    $paymentCount = docker compose -p $project -f docker-compose.yml -f $override exec -T postgres psql -U postgres -d payments -At -c "SELECT count(*) FROM payments WHERE id='$($payment.payment_id)'"
+    if ($LASTEXITCODE -ne 0 -or $paymentCount.Trim() -ne '1') { throw "Payment retry created a duplicate ledger row: $paymentCount" }
+    Write-Output "PASS: payment retry returned the same ID $($payment.payment_id) and one ledger row."
     $traceId = $paymentResponse.Headers['X-Trace-ID']
     if ($traceId -notmatch '^[0-9a-f]{32}$') { throw "Gateway returned an invalid X-Trace-ID '$traceId'." }
     $outboxSQL = "SELECT COALESCE(published_at::text, '') FROM outbox WHERE key = '$($payment.payment_id)' AND topic = 'payments.events' ORDER BY id DESC LIMIT 1"
@@ -121,7 +127,9 @@ try {
     $eventPayload = docker compose -p $project -f docker-compose.yml -f $override exec -T postgres psql -U postgres -d payments -At -c $inboxSQL
     if ($LASTEXITCODE -ne 0) { throw 'Could not read the investigator event for replay.' }
     if ($eventPayload.Trim()) {
-      $eventID = ($eventPayload | ConvertFrom-Json).event_id
+      $eventData = $eventPayload | ConvertFrom-Json
+      if ($eventData.event_version -ne 1) { throw "Unexpected payment event version '$($eventData.event_version)'" }
+      $eventID = $eventData.event_id
       $stateSQL = "SELECT state FROM consumer_inbox WHERE consumer_name='investigator' AND event_id='$eventID'"
       $state = docker compose -p $project -f docker-compose.yml -f $override exec -T postgres psql -U postgres -d payments -At -c $stateSQL
       if ($LASTEXITCODE -ne 0) { throw 'Could not inspect investigator inbox.' }

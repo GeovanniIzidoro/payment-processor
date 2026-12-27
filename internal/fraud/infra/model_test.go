@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/huncoding/payment-processor-course/internal/fraude/domain"
+	"github.com/huncoding/payment-processor-course/internal/fraud/domain"
 )
 
 func TestLoadModel(t *testing.T) {

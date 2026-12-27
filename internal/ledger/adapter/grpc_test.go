@@ -95,8 +95,8 @@ type processorStub struct {
 	err error
 }
 
-func (p *processorStub) Charge(_ context.Context, _ string, _ domain.Charge) error {
-	return p.err
+func (p *processorStub) Charge(_ context.Context, _ string, _ domain.Charge) (usecase.ProcessorResult, error) {
+	return usecase.ProcessorResult{Reference: "pi_test", Status: "succeeded"}, p.err
 }
 
 func newTestServer(repo usecase.Repository, fraud usecase.FraudScorer, processor usecase.PaymentProcessor) *Server {

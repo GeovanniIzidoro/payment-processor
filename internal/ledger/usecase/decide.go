@@ -39,6 +39,7 @@ type DecisionCommand struct {
 	Operator    string
 	Reason      string
 	Entries     []domain.Entry
+	Processor   ProcessorResult
 	DecideAt    time.Time
 }
 
@@ -91,10 +92,13 @@ func (a *Authorizer) DecideReview(ctx context.Context, workspaceID, paymentID, d
 	}
 
 	var entries []domain.Entry
+	processorResult := ProcessorResult{}
 	if decision == domain.StatusApproved {
-		if err := a.processor.Charge(ctx, paymentID, charge); err != nil {
+		result, err := a.processor.Charge(ctx, paymentID, charge)
+		if err != nil {
 			return DecisionResult{}, fmt.Errorf("payment processor: %w", err)
 		}
+		processorResult = result
 		entries = domain.EntriesFor(charge)
 		if !domain.Balanced(entries) {
 			return DecisionResult{}, fmt.Errorf("payment processor: balance mismatch")
@@ -108,6 +112,7 @@ func (a *Authorizer) DecideReview(ctx context.Context, workspaceID, paymentID, d
 		Operator:    operator,
 		Reason:      reason,
 		Entries:     entries,
+		Processor:   processorResult,
 		DecideAt:    time.Now().UTC(),
 	})
 	if err != nil {

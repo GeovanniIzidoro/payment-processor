@@ -5,7 +5,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/huncoding/payment-processor-course/internal/fraude/domain"
+	"github.com/huncoding/payment-processor-course/internal/fraud/domain"
 )
 
 func TestParseTreeModel(t *testing.T) {

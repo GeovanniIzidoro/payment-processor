@@ -32,10 +32,54 @@ import (
 
 func main() {
 	logger := logging.New("ledger")
+	if len(os.Args) > 1 && os.Args[1] == "reconcile" {
+		if err := reconcileOnce(context.Background(), logger); err != nil {
+			logger.Error("one-shot reconciliation failed", slog.String("error", err.Error()))
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(logger); err != nil {
 		logger.Error("service stopped", slog.String("error", err.Error()))
 		os.Exit(1)
 	}
+}
+
+func reconcileOnce(ctx context.Context, logger *slog.Logger) error {
+	key := config.String("STRIPE_API_KEY", "")
+	if key == "" {
+		return fmt.Errorf("STRIPE_API_KEY is required for direct Stripe reconciliation")
+	}
+	dsn := config.String("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/payments?sslmode=disable")
+	if err := infra.Migrate(ctx, dsn); err != nil {
+		return fmt.Errorf("apply ledger migrations: %w", err)
+	}
+	pool, err := postgres.Connect(ctx, dsn)
+	if err != nil {
+		return fmt.Errorf("connect to database: %w", err)
+	}
+	defer pool.Close()
+	local, err := infra.ReconcileOnce(ctx, pool)
+	if err != nil {
+		return err
+	}
+	stripe, err := infra.ReconcileStripeOnce(ctx, pool, infra.NewStripeProcessor(key), 100)
+	if err != nil {
+		return err
+	}
+	logger.Info("reconciliation complete",
+		slog.Int64("unbalanced_payments", local.UnbalancedPayments),
+		slog.Int64("invalid_entry_counts", local.InvalidEntryCounts),
+		slog.Int64("missing_reviews", local.MissingReviews),
+		slog.Int64("stale_outbox_rows", local.StaleOutboxRows),
+		slog.Int64("processor_mismatches", local.ProcessorMismatches),
+		slog.Int64("stripe_mismatches", stripe.StripeMismatches),
+		slog.Int64("stripe_check_errors", stripe.StripeCheckErrors),
+		slog.Int64("stripe_unresolved", stripe.StripeUnresolved))
+	if stripe.StripeMismatches > 0 || stripe.StripeCheckErrors > 0 || stripe.StripeUnresolved > 0 || local.UnbalancedPayments > 0 || local.InvalidEntryCounts > 0 || local.MissingReviews > 0 || local.ProcessorMismatches > 0 {
+		return fmt.Errorf("reconciliation found inconsistencies")
+	}
+	return nil
 }
 
 func run(logger *slog.Logger) error {
@@ -92,8 +136,10 @@ func run(logger *slog.Logger) error {
 	defer fraudConn.Close()
 
 	var processor usecase.PaymentProcessor
+	var stripeProcessor *infra.StripeProcessor
 	if key := config.String("STRIPE_API_KEY", ""); key != "" {
-		processor = infra.NewStripeProcessor(key)
+		stripeProcessor = infra.NewStripeProcessor(key)
+		processor = stripeProcessor
 		logger.Info("using stripe test mode processor")
 	} else {
 		processor = infra.NewFakeProcessor(logger)
@@ -124,7 +170,12 @@ func run(logger *slog.Logger) error {
 		defer close(relayDone)
 		relay.Run(ctx)
 	}()
-	reconciliation := infra.NewReconciliationRunner(pool, logger, time.Minute)
+	var reconciliation *infra.ReconciliationRunner
+	if stripeProcessor != nil {
+		reconciliation = infra.NewReconciliationRunner(pool, logger, time.Minute, stripeProcessor)
+	} else {
+		reconciliation = infra.NewReconciliationRunner(pool, logger, time.Minute)
+	}
 	go reconciliation.Run(ctx)
 
 	listener, err := net.Listen("tcp", grpcAddr)

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/huncoding/payment-processor-course/internal/fraude/domain"
+	"github.com/huncoding/payment-processor-course/internal/fraud/domain"
 )
 
 func TestSemanticCacheLookupReturnsBestMatch(t *testing.T) {

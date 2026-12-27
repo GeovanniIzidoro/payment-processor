@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/huncoding/payment-processor-course/internal/fraude/domain"
+	"github.com/huncoding/payment-processor-course/internal/fraud/domain"
 )
 
 // SemanticCache remembers recently scored attempts by their embeddings. A

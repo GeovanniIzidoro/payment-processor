@@ -140,11 +140,11 @@ type paymentProcessorStub struct {
 	charge  domain.Charge
 }
 
-func (p *paymentProcessorStub) Charge(_ context.Context, paymentID string, charge domain.Charge) error {
+func (p *paymentProcessorStub) Charge(_ context.Context, paymentID string, charge domain.Charge) (ProcessorResult, error) {
 	p.calls++
 	p.payment = paymentID
 	p.charge = charge
-	return p.err
+	return ProcessorResult{Reference: "pi_test", Status: "succeeded"}, p.err
 }
 
 func newTestAuthorizer(repo Repository, fraud FraudScorer, processor PaymentProcessor) *Authorizer {
@@ -411,6 +411,28 @@ func TestAuthorizeApprovedPayment(t *testing.T) {
 	))
 	if repo.persistedCommand.RequestHash != hex.EncodeToString(expectedHash[:]) {
 		t.Errorf("request hash = %q, want hash of charge identity fields", repo.persistedCommand.RequestHash)
+	}
+}
+
+func TestAuthorizePaymentIDIsStableAcrossRetry(t *testing.T) {
+	repo := &authorizerRepositoryStub{}
+	fraud := &fraudScorerStub{decision: domain.Decision{Status: domain.StatusApproved}}
+	processor := &paymentProcessorStub{}
+	authorizer := newTestAuthorizer(repo, fraud, processor)
+	charge := validCharge()
+	first, err := authorizer.Authorize(context.Background(), charge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := authorizer.Authorize(context.Background(), charge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.PaymentID == "" || second.PaymentID != first.PaymentID {
+		t.Fatalf("retry payment IDs = %q and %q; want stable identity", first.PaymentID, second.PaymentID)
+	}
+	if processor.calls != 2 || processor.payment != first.PaymentID {
+		t.Fatalf("processor calls=%d payment=%q", processor.calls, processor.payment)
 	}
 }
 
