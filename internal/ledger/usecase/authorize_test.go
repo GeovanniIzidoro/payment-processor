@@ -82,14 +82,14 @@ func (r *authorizerRepositoryStub) AccountHistory(_ context.Context, _, accountI
 	return r.historyRows, r.historyErr
 }
 
-func (r *authorizerRepositoryStub) ListReviews(_ context.Context, _, status string, limit int) ([]ReviewEntry, error) {
+func (r *authorizerRepositoryStub) ListReviews(_ context.Context, _, status string, limit int, _ *Cursor) ([]ReviewEntry, error) {
 	r.reviewCalls++
 	r.reviewStatus = status
 	r.reviewLimit = limit
 	return r.reviewRows, r.reviewErr
 }
 
-func (r *authorizerRepositoryStub) RecentPayments(_ context.Context, _ string, limit int) ([]PaymentEntry, error) {
+func (r *authorizerRepositoryStub) RecentPayments(_ context.Context, _ string, limit int, _ *Cursor) ([]PaymentEntry, error) {
 	r.recentCalls++
 	r.recentLimit = limit
 	return r.recentRows, r.recentErr
@@ -102,7 +102,7 @@ func (r *authorizerRepositoryStub) CreateAccount(_ context.Context, _, ownerName
 	return r.createdAccount, r.createAccountErr
 }
 
-func (r *authorizerRepositoryStub) ListAccounts(_ context.Context, _ string, limit int) ([]AccountEntry, error) {
+func (r *authorizerRepositoryStub) ListAccounts(_ context.Context, _ string, limit int, _ *Cursor) ([]AccountEntry, error) {
 	r.accountsCalls++
 	r.accountsLimit = limit
 	return r.accountRows, r.accountsErr
@@ -203,14 +203,14 @@ func TestAuthorizerReviews(t *testing.T) {
 			}
 			authorizer := &Authorizer{repo: repo}
 
-			got, err := authorizer.Reviews(context.Background(), "workspace-1", status, 100)
+			got, _, err := authorizer.Reviews(context.Background(), "workspace-1", status, 100, "")
 			if err != nil {
 				t.Fatalf("Reviews() error = %v, want nil", err)
 			}
 			if len(got) != 1 || got[0].PaymentID != "payment-123" {
 				t.Errorf("Reviews() = %#v, want repository rows", got)
 			}
-			if repo.reviewCalls != 1 || repo.reviewStatus != status || repo.reviewLimit != 100 {
+			if repo.reviewCalls != 1 || repo.reviewStatus != status || repo.reviewLimit != 101 {
 				t.Errorf("ListReviews() called %d times with status %q and limit %d", repo.reviewCalls, repo.reviewStatus, repo.reviewLimit)
 			}
 		})
@@ -221,7 +221,7 @@ func TestAuthorizerReviewsRejectsUnknownStatus(t *testing.T) {
 	repo := &authorizerRepositoryStub{}
 	authorizer := &Authorizer{repo: repo}
 
-	got, err := authorizer.Reviews(context.Background(), "workspace-1", "unknown", 10)
+	got, _, err := authorizer.Reviews(context.Background(), "workspace-1", "unknown", 10, "")
 	if err == nil || err.Error() != `ledger: unknown review status "unknown"` {
 		t.Fatalf("Reviews() error = %v, want unknown review status error", err)
 	}
@@ -241,14 +241,14 @@ func TestAuthorizerRecent(t *testing.T) {
 	}
 	authorizer := &Authorizer{repo: repo}
 
-	got, err := authorizer.Recent(context.Background(), "workspace-1", 101)
+	got, _, err := authorizer.Recent(context.Background(), "workspace-1", 101, "")
 	if !errors.Is(err, repoErr) {
 		t.Fatalf("Recent() error = %v, want %v", err, repoErr)
 	}
-	if len(got) != 1 || got[0].PaymentID != "payment-123" {
-		t.Errorf("Recent() = %#v, want repository rows", got)
+	if got != nil {
+		t.Errorf("Recent() = %#v, want no page on repository error", got)
 	}
-	if repo.recentCalls != 1 || repo.recentLimit != 20 {
+	if repo.recentCalls != 1 || repo.recentLimit != 21 {
 		t.Errorf("RecentPayments() called %d times with limit %d", repo.recentCalls, repo.recentLimit)
 	}
 }

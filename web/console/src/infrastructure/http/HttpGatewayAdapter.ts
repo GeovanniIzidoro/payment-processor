@@ -1,6 +1,6 @@
 import type { ConnectionState, GatewayEvent, PaymentGatewayPort } from '../../application/console'
 import { decodeGatewayEvent } from '../../application/console'
-import type { AccountHistoryEntry, CreateAccountRequest, LedgerAccount, Payment, PaymentRequest, PaymentResult, Review, ReviewDecision } from '../../domain/models'
+import type { AccountHistoryEntry, CreateAccountRequest, CursorPage, LedgerAccount, Payment, PaymentRequest, PaymentResult, Review, ReviewDecision } from '../../domain/models'
 
 type Fetcher = typeof fetch
 
@@ -22,8 +22,12 @@ export class HttpGatewayAdapter implements PaymentGatewayPort {
   }
 
   async listAccounts() {
-    const result = await this.request<{ accounts?: LedgerAccount[] | null }>('/v1/accounts?limit=100')
-    return Array.isArray(result.accounts) ? result.accounts : []
+    return (await this.listAccountsPage()).items
+  }
+
+  async listAccountsPage(cursor?: string): Promise<CursorPage<LedgerAccount>> {
+    const result = await this.request<{ accounts?: LedgerAccount[] | null; next_cursor?: string }>(pageURL('/v1/accounts?limit=100', cursor))
+    return { items: Array.isArray(result.accounts) ? result.accounts : [], next_cursor: result.next_cursor || '' }
   }
 
   async accountHistory(accountId: string) {
@@ -40,21 +44,29 @@ export class HttpGatewayAdapter implements PaymentGatewayPort {
   }
 
   async recentPayments() {
-    const result = await this.request<{ payments?: Payment[] | null }>('/v1/payments/recent?limit=100')
-    if (!Array.isArray(result.payments)) return []
-    return result.payments.map((payment) => ({
-      ...payment,
-      reasons: Array.isArray(payment.reasons) ? payment.reasons : [],
-    }))
+    return (await this.recentPaymentsPage()).items
+  }
+
+  async recentPaymentsPage(cursor?: string): Promise<CursorPage<Payment>> {
+    const result = await this.request<{ payments?: Payment[] | null; next_cursor?: string }>(pageURL('/v1/payments/recent?limit=100', cursor))
+    const payments = Array.isArray(result.payments) ? result.payments : []
+    return {
+      items: payments.map((payment) => ({ ...payment, reasons: Array.isArray(payment.reasons) ? payment.reasons : [] })),
+      next_cursor: result.next_cursor || '',
+    }
   }
 
   async listReviews() {
-    const result = await this.request<{ reviews: Review[] }>('/v1/reviews?limit=100')
-    return result.reviews
+    return (await this.listReviewsPage()).items
+  }
+
+  async listReviewsPage(cursor?: string): Promise<CursorPage<Review>> {
+    const result = await this.request<{ reviews?: Review[] | null; next_cursor?: string }>(pageURL('/v1/reviews?limit=100', cursor))
+    return { items: Array.isArray(result.reviews) ? result.reviews : [], next_cursor: result.next_cursor || '' }
   }
 
   createPayment(request: PaymentRequest, idempotencyKey: string) {
-    return this.request<PaymentResult>('/v1/payments', {
+    return this.requestWithTrace<PaymentResult>('/v1/payments', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify(request),
@@ -78,6 +90,18 @@ export class HttpGatewayAdapter implements PaymentGatewayPort {
   }
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
+    const response = await this.send(path, init)
+    return response.json() as Promise<T>
+  }
+
+  private async requestWithTrace<T extends object>(path: string, init?: RequestInit): Promise<T & { trace_id?: string }> {
+    const response = await this.send(path, init)
+    const body = await response.json() as T
+    const traceId = response.headers.get('X-Trace-ID')
+    return traceId ? { ...body, trace_id: traceId } : body
+  }
+
+  private async send(path: string, init?: RequestInit): Promise<Response> {
     let requestInit: RequestInit = { ...init, credentials: 'same-origin' }
     if (this.workspaceId) {
       const headers = new Headers(init?.headers)
@@ -95,7 +119,7 @@ export class HttpGatewayAdapter implements PaymentGatewayPort {
         : `Gateway request failed (${response.status}).`
       throw new Error(message)
     }
-    return response.json() as Promise<T>
+    return response
   }
 
   private subscribe(
@@ -118,6 +142,10 @@ export class HttpGatewayAdapter implements PaymentGatewayPort {
     }
     return () => source.close()
   }
+}
+
+function pageURL(base: string, cursor?: string) {
+  return cursor ? `${base}&cursor=${encodeURIComponent(cursor)}` : base
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

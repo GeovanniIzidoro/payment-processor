@@ -12,6 +12,7 @@ import {
   CircleAlert,
   Copy,
   Ellipsis,
+  ExternalLink,
   Inbox,
   LayoutDashboard,
   LockKeyhole,
@@ -114,15 +115,18 @@ function PaymentConsoleApp() {
   gatewayAdapter.setWorkspaceId(user?.workspace_id ?? '')
   const locale = intlLocale(i18n.resolvedLanguage)
   const isLocalHost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+  const guidedDemo = new URLSearchParams(window.location.search).get('demo') === '1'
 
   const [section, setSection] = useState<Section>('overview')
   const [error, setError] = useState('')
   const onDataError = useCallback((message: string) => setError(errorMessage(new Error(message))), [setError])
   const data = useConsoleData(gateway, onDataError)
   const { health, feedState, payments, reviews, setReviews, accounts, setAccounts, activity,
-    paymentsLoading, reviewsLoading, accountsLoading, offline, setOffline, refreshPayments, refreshReviews, refreshAccounts } = data
+    paymentsLoading, reviewsLoading, accountsLoading, offline, setOffline, refreshPayments, refreshReviews, refreshAccounts,
+    loadMorePayments, loadMoreReviews, loadMoreAccounts, hasMorePayments, hasMoreReviews, hasMoreAccounts } = data
   const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null)
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null)
+  const [paymentTraceIds, setPaymentTraceIds] = useState<Record<string, string>>({})
   const [isPaymentModalOpen, setPaymentModalOpen] = useState(false)
   const [isLedgerAccountModalOpen, setLedgerAccountModalOpen] = useState(false)
   const [isAccountModalOpen, setAccountModalOpen] = useState(false)
@@ -298,6 +302,10 @@ function PaymentConsoleApp() {
   }) {
     setError('')
     const result = await gateway.createPayment(input)
+    if (result.trace_id) {
+      setPaymentTraceIds((current) => ({ ...current, [result.payment_id]: result.trace_id! }))
+      window.sessionStorage.setItem(`flowstate:trace:${user?.workspace_id ?? ''}:${result.payment_id}`, result.trace_id)
+    }
     setNotice(`${t('activity.payment', { status: formatStatus(result.status, t) })} ${shortId(result.payment_id)}`)
     setPaymentModalOpen(false)
     await Promise.all([refreshPayments(), refreshReviews(), refreshAccounts()])
@@ -433,6 +441,17 @@ function PaymentConsoleApp() {
             ) : undefined}
           />
 
+          {guidedDemo && section === 'overview' && <section className="panel demo-guide" aria-labelledby="demo-guide-title">
+            <div><span className="eyebrow">{t('demo.eyebrow')}</span><h2 id="demo-guide-title">{t('demo.title')}</h2><p>{t('demo.description')}</p></div>
+            <ol><li>{t('demo.approved')}</li><li>{t('demo.denied')}</li><li>{t('demo.review')}</li><li>{t('demo.trace')}</li></ol>
+            {canOperate && <div className="demo-guide-actions">
+              <button className="button button-secondary" type="button" onClick={() => openPaymentModal('approved')}>{t('presets.clean')}</button>
+              <button className="button button-secondary" type="button" onClick={() => openPaymentModal('denied')}>{t('presets.blocklisted')}</button>
+              <button className="button button-primary" type="button" onClick={() => openPaymentModal('review')}>{t('presets.ambiguous')}</button>
+              <button className="text-button" type="button" onClick={() => setSection('reviews')}>{t('demo.openQueue')} <Icon name="arrow-right" /></button>
+            </div>}
+          </section>}
+
           {section !== 'accounts' && <section className="stats-grid" aria-label={t('stats.label')}>
             {paymentsLoading || reviewsLoading ? (
               <div className="skeleton-row">
@@ -519,7 +538,10 @@ function PaymentConsoleApp() {
                 onSelect={(review) => setSelectedReviewId(review.payment_id)}
                 onCreate={canOperate ? () => openPaymentModal() : undefined}
               />
-              {section === 'reviews' && filteredReviews.length > 20 && <nav className="table-pagination" aria-label={t('payments.pagination')}><span>{t('payments.pageOf', { current: currentReviewPage + 1, total: reviewPageCount })}</span><button type="button" className="button button-secondary" disabled={currentReviewPage === 0} onClick={() => setReviewPage((page) => Math.max(0, page - 1))}>{t('payments.previous')}</button><button type="button" className="button button-secondary" disabled={currentReviewPage + 1 >= reviewPageCount} onClick={() => setReviewPage((page) => Math.min(reviewPageCount - 1, page + 1))}>{t('payments.next')}</button></nav>}
+              {section === 'reviews' && <nav className="table-pagination" aria-label={t('payments.pagination')}>
+                {filteredReviews.length > 20 && <><span>{t('payments.pageOf', { current: currentReviewPage + 1, total: reviewPageCount })}</span><button type="button" className="button button-secondary" disabled={currentReviewPage === 0} onClick={() => setReviewPage((page) => Math.max(0, page - 1))}>{t('payments.previous')}</button><button type="button" className="button button-secondary" disabled={currentReviewPage + 1 >= reviewPageCount} onClick={() => setReviewPage((page) => Math.min(reviewPageCount - 1, page + 1))}>{t('payments.next')}</button></>}
+                {hasMoreReviews && <button type="button" className="button button-secondary" onClick={() => void loadMoreReviews().catch((cause: unknown) => setError(errorMessage(cause)))}>{t('common.loadMore')}</button>}
+              </nav>}
             </section>
           )}
 
@@ -568,12 +590,15 @@ function PaymentConsoleApp() {
                 onSelect={setSelectedPayment}
                 onCreate={canOperate ? () => openPaymentModal() : undefined}
               />
-              {filteredPayments.length > 20 && <nav className="table-pagination" aria-label={t('payments.pagination')}><span>{t('payments.pageOf', { current: currentPaymentPage + 1, total: paymentPageCount })}</span><button type="button" className="button button-secondary" disabled={currentPaymentPage === 0} onClick={() => setPaymentPage((page) => Math.max(0, page - 1))}>{t('payments.previous')}</button><button type="button" className="button button-secondary" disabled={currentPaymentPage + 1 >= paymentPageCount} onClick={() => setPaymentPage((page) => Math.min(paymentPageCount - 1, page + 1))}>{t('payments.next')}</button></nav>}
+              <nav className="table-pagination" aria-label={t('payments.pagination')}>
+                {filteredPayments.length > 20 && <><span>{t('payments.pageOf', { current: currentPaymentPage + 1, total: paymentPageCount })}</span><button type="button" className="button button-secondary" disabled={currentPaymentPage === 0} onClick={() => setPaymentPage((page) => Math.max(0, page - 1))}>{t('payments.previous')}</button><button type="button" className="button button-secondary" disabled={currentPaymentPage + 1 >= paymentPageCount} onClick={() => setPaymentPage((page) => Math.min(paymentPageCount - 1, page + 1))}>{t('payments.next')}</button></>}
+                {hasMorePayments && <button type="button" className="button button-secondary" onClick={() => void loadMorePayments().catch((cause: unknown) => setError(errorMessage(cause)))}>{t('common.loadMore')}</button>}
+              </nav>
             </section>
           )}
 
           {section === 'accounts' && (
-            <AccountsPage accounts={accounts} loading={accountsLoading} />
+            <AccountsPage accounts={accounts} loading={accountsLoading} hasMore={hasMoreAccounts} onLoadMore={() => void loadMoreAccounts().catch((cause: unknown) => setError(errorMessage(cause)))} />
           )}
         </div>
         <footer className="footer"><span>{t('app.footer')}</span><span>{t('app.gatewayConnection')} <i className={`status-dot ${health}`} /></span></footer>
@@ -598,6 +623,7 @@ function PaymentConsoleApp() {
         <PaymentDetailModal
           key={selectedPayment.payment_id}
           payment={selectedPayment}
+          traceId={paymentTraceIds[selectedPayment.payment_id] ?? window.sessionStorage.getItem(`flowstate:trace:${user?.workspace_id ?? ''}:${selectedPayment.payment_id}`) ?? undefined}
           review={selectedPaymentReview}
           onClose={() => setSelectedPayment(null)}
         />
@@ -873,7 +899,7 @@ function PaymentModal({
   )
 }
 
-function PaymentDetailModal({ payment, review, onClose }: { payment: Payment; review?: Review; onClose: () => void }) {
+function PaymentDetailModal({ payment, traceId, review, onClose }: { payment: Payment; traceId?: string; review?: Review; onClose: () => void }) {
   const { t, i18n } = useTranslation()
   const dialogRef = useRef<HTMLElement>(null)
   useDialogFocus(dialogRef)
@@ -937,6 +963,10 @@ function PaymentDetailModal({ payment, review, onClose }: { payment: Payment; re
             </dd>
           </div>
         </dl>
+        {traceId && <section className="drawer-section payment-trace" aria-label={t('payments.trace')}>
+          <div><strong>{t('payments.trace')}</strong><code>{traceId}</code></div>
+          <a className="button button-secondary" href={`http://${window.location.hostname}:16686/trace/${encodeURIComponent(traceId)}`} target="_blank" rel="noreferrer">{t('payments.openTrace')} <ExternalLink className="icon" aria-hidden="true" /></a>
+        </section>}
 
         <section className="drawer-section payment-timeline" aria-labelledby="payment-timeline-title">
           <div className="drawer-section-title"><div><h3 id="payment-timeline-title">{t('payments.timeline')}</h3></div></div>

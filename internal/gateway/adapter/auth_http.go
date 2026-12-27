@@ -516,12 +516,18 @@ func writeJSONError(w http.ResponseWriter, status int, message string) {
 }
 
 func remoteClientIP(r *http.Request) string {
-	if realIP := net.ParseIP(strings.TrimSpace(r.Header.Get("X-Real-IP"))); realIP != nil {
-		return realIP.String()
-	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
+	}
+	remoteIP := net.ParseIP(host)
+	if remoteIP != nil && (remoteIP.IsPrivate() || remoteIP.IsLoopback()) {
+		if forwardedIP := net.ParseIP(strings.TrimSpace(r.Header.Get("X-Real-IP"))); forwardedIP != nil {
+			return forwardedIP.String()
+		}
+	}
+	if remoteIP != nil {
+		return remoteIP.String()
 	}
 	return host
 }

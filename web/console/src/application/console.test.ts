@@ -17,10 +17,13 @@ describe('PaymentConsole', () => {
     const port: PaymentGatewayPort = {
       health: vi.fn(),
       listAccounts: vi.fn(),
+      listAccountsPage: vi.fn(),
       accountHistory: vi.fn(),
       createAccount: vi.fn(),
       recentPayments: vi.fn(),
+      recentPaymentsPage: vi.fn(),
       listReviews: vi.fn(),
+      listReviewsPage: vi.fn(),
       createPayment,
       decideReview: vi.fn(),
       subscribeToFeed: vi.fn(),

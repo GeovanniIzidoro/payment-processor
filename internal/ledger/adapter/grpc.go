@@ -68,8 +68,11 @@ func (s Server) CreateAccount(ctx context.Context, req *ledgerv1.CreateAccountRe
 }
 
 func (s Server) ListAccounts(ctx context.Context, req *ledgerv1.ListAccountsRequest) (*ledgerv1.ListAccountsResponse, error) {
-	accounts, err := s.authorizer.Accounts(ctx, req.GetWorkspaceId(), int(req.GetLimit()))
+	accounts, nextCursor, err := s.authorizer.Accounts(ctx, req.GetWorkspaceId(), int(req.GetLimit()), req.GetCursor())
 	if err != nil {
+		if errors.Is(err, usecase.ErrInvalidCursor) {
+			return nil, status.Error(codes.InvalidArgument, err.Error())
+		}
 		return nil, status.Error(codes.Internal, "account lookup failed")
 	}
 	out := make([]*ledgerv1.Account, 0, len(accounts))
@@ -81,7 +84,7 @@ func (s Server) ListAccounts(ctx context.Context, req *ledgerv1.ListAccountsRequ
 			CreatedAtUnixMs: account.CreatedAt.UnixMilli(),
 		})
 	}
-	return &ledgerv1.ListAccountsResponse{Accounts: out}, nil
+	return &ledgerv1.ListAccountsResponse{Accounts: out, NextCursor: nextCursor}, nil
 }
 
 func (s Server) GetAccountHistory(ctx context.Context, req *ledgerv1.GetAccountHistoryRequest) (*ledgerv1.GetAccountHistoryResponse, error) {
@@ -107,7 +110,7 @@ func (s Server) GetAccountHistory(ctx context.Context, req *ledgerv1.GetAccountH
 }
 
 func (s Server) ListReviews(ctx context.Context, req *ledgerv1.ListReviewsRequest) (*ledgerv1.ListReviewsResponse, error) {
-	reviews, err := s.authorizer.Reviews(ctx, req.GetWorkspaceId(), req.GetStatus(), int(req.GetLimit()))
+	reviews, nextCursor, err := s.authorizer.Reviews(ctx, req.GetWorkspaceId(), req.GetStatus(), int(req.GetLimit()), req.GetCursor())
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
@@ -140,7 +143,7 @@ func (s Server) ListReviews(ctx context.Context, req *ledgerv1.ListReviewsReques
 		}
 	}
 
-	return &ledgerv1.ListReviewsResponse{Reviews: out}, nil
+	return &ledgerv1.ListReviewsResponse{Reviews: out, NextCursor: nextCursor}, nil
 }
 
 func (s Server) DecideReview(ctx context.Context, req *ledgerv1.DecideReviewRequest) (*ledgerv1.DecideReviewResponse, error) {
@@ -171,8 +174,11 @@ func (s Server) DecideReview(ctx context.Context, req *ledgerv1.DecideReviewRequ
 }
 
 func (s Server) GetRecentPayments(ctx context.Context, req *ledgerv1.GetRecentPaymentsRequest) (*ledgerv1.GetRecentPaymentsResponse, error) {
-	payments, err := s.authorizer.Recent(ctx, req.GetWorkspaceId(), int(req.GetLimit()))
+	payments, nextCursor, err := s.authorizer.Recent(ctx, req.GetWorkspaceId(), int(req.GetLimit()), req.GetCursor())
 	if err != nil {
+		if errors.Is(err, usecase.ErrInvalidCursor) {
+			return nil, status.Error(codes.InvalidArgument, err.Error())
+		}
 		return nil, status.Error(codes.Internal, "recent payments lookup failed")
 	}
 
@@ -191,7 +197,7 @@ func (s Server) GetRecentPayments(ctx context.Context, req *ledgerv1.GetRecentPa
 		})
 	}
 
-	return &ledgerv1.GetRecentPaymentsResponse{Payments: out}, nil
+	return &ledgerv1.GetRecentPaymentsResponse{Payments: out, NextCursor: nextCursor}, nil
 }
 
 func NewServer(authorizer *usecase.Authorizer) *Server {

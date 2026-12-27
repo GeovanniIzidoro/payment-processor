@@ -138,7 +138,7 @@ func (h *Handler) listAccounts(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
 	defer cancel()
 
-	resp, err := h.ledger.ListAccounts(ctx, &ledgerv1.ListAccountsRequest{Limit: queryLimit(r), WorkspaceId: authenticatedWorkspace(r.Context())}, grpc.WaitForReady(true))
+	resp, err := h.ledger.ListAccounts(ctx, &ledgerv1.ListAccountsRequest{Limit: queryLimit(r), WorkspaceId: authenticatedWorkspace(r.Context()), Cursor: r.URL.Query().Get("cursor")}, grpc.WaitForReady(true))
 	if err != nil {
 		h.writeGRPCError(w, err)
 		return
@@ -147,7 +147,7 @@ func (h *Handler) listAccounts(w http.ResponseWriter, r *http.Request) {
 	for _, account := range resp.GetAccounts() {
 		accounts = append(accounts, accountPayload(account))
 	}
-	h.writeJSON(w, http.StatusOK, map[string]any{"accounts": accounts})
+	h.writeJSON(w, http.StatusOK, map[string]any{"accounts": accounts, "next_cursor": resp.GetNextCursor()})
 }
 
 func (h *Handler) createAccount(w http.ResponseWriter, r *http.Request) {
@@ -346,6 +346,7 @@ func (h *Handler) listReviews(w http.ResponseWriter, r *http.Request) {
 		Status:      r.URL.Query().Get("status"),
 		Limit:       queryLimit(r),
 		WorkspaceId: authenticatedWorkspace(r.Context()),
+		Cursor:      r.URL.Query().Get("cursor"),
 	}, grpc.WaitForReady(true))
 	if err != nil {
 		h.writeGRPCError(w, err)
@@ -393,7 +394,7 @@ func (h *Handler) listReviews(w http.ResponseWriter, r *http.Request) {
 			UpdatedAtUnixMs:  rv.GetUpdatedAtUnixMs(),
 		})
 	}
-	h.writeJSON(w, http.StatusOK, map[string]any{"reviews": out})
+	h.writeJSON(w, http.StatusOK, map[string]any{"reviews": out, "next_cursor": resp.GetNextCursor()})
 }
 
 // decideReview applies the human decision to one review case.
@@ -452,6 +453,7 @@ func (h *Handler) recentPayments(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.ledger.GetRecentPayments(ctx, &ledgerv1.GetRecentPaymentsRequest{
 		Limit:       queryLimit(r),
 		WorkspaceId: authenticatedWorkspace(r.Context()),
+		Cursor:      r.URL.Query().Get("cursor"),
 	}, grpc.WaitForReady(true))
 	if err != nil {
 		h.writeGRPCError(w, err)
@@ -483,7 +485,7 @@ func (h *Handler) recentPayments(w http.ResponseWriter, r *http.Request) {
 			CreatedAtUnixMs:  p.GetCreatedAtUnixMs(),
 		})
 	}
-	h.writeJSON(w, http.StatusOK, map[string]any{"payments": out})
+	h.writeJSON(w, http.StatusOK, map[string]any{"payments": out, "next_cursor": resp.GetNextCursor()})
 }
 
 // queryLimit parses and clamps the limit parameter. ParseInt with a

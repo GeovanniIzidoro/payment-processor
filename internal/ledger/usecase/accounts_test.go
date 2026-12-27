@@ -54,8 +54,8 @@ func TestListAccountsClampsLimit(t *testing.T) {
 	repo := &authorizerRepositoryStub{accountRows: want}
 	authorizer := NewAuthorizer(repo, &fraudScorerStub{}, &paymentProcessorStub{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
-	got, err := authorizer.Accounts(context.Background(), "workspace-1", 0)
-	if err != nil || len(got) != 1 || got[0].AccountID != want[0].AccountID || repo.accountsLimit != 20 {
+	got, _, err := authorizer.Accounts(context.Background(), "workspace-1", 0, "")
+	if err != nil || len(got) != 1 || got[0].AccountID != want[0].AccountID || repo.accountsLimit != 21 {
 		t.Fatalf("Accounts() = %+v, limit=%d, error=%v", got, repo.accountsLimit, err)
 	}
 }

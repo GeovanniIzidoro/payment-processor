@@ -4,8 +4,8 @@ Este roteiro prepara uma demonstração curta e repetível do fluxo full stack. 
 
 ## Preparação
 
-1. Na raiz do repositório, execute `.scriptsstart-demo.ps1` no PowerShell. Ele inicia um projeto Compose isolado e popula um usuário e dados sintéticos.
-2. Abra o console em `http://localhost:23001`. Grafana, Jaeger e Mailpit usam `http://localhost:23000`, `http://localhost:26686` e `http://localhost:28025`.
+1. Na raiz do repositório, execute `./scripts/start-demo.ps1` no PowerShell. Ele inicia um projeto Compose isolado e popula um usuário e dados sintéticos.
+2. Abra o console em `http://localhost:23001/?demo=1`. O modo guiado aparece ao usar `?demo=1`. Grafana, Jaeger e Mailpit usam `http://localhost:23000`, `http://localhost:26686` e `http://localhost:28025`.
 3. Entre com `demo.operator@flowstate.local` e a senha `Flowstate-Demo-2026!Test`.
 4. A conta de demonstração em BRL já estará criada. Também haverá pagamentos de aprovação, recusa e análise manual.
 

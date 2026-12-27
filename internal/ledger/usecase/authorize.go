@@ -47,10 +47,10 @@ type Repository interface {
 	PersistDecision(ctx context.Context, cmd PersistCommand) error
 	EnsureAccountAccess(ctx context.Context, workspaceID, accountID, currency string) error
 	CreateAccount(ctx context.Context, workspaceID, ownerName, currency string) (AccountEntry, error)
-	ListAccounts(ctx context.Context, workspaceID string, limit int) ([]AccountEntry, error)
+	ListAccounts(ctx context.Context, workspaceID string, limit int, cursor *Cursor) ([]AccountEntry, error)
 	AccountHistory(ctx context.Context, workspaceID, accountID string, limit int) ([]HistoryEntry, error)
-	ListReviews(ctx context.Context, workspaceID, status string, limit int) ([]ReviewEntry, error)
-	RecentPayments(ctx context.Context, workspaceID string, limit int) ([]PaymentEntry, error)
+	ListReviews(ctx context.Context, workspaceID, status string, limit int, cursor *Cursor) ([]ReviewEntry, error)
+	RecentPayments(ctx context.Context, workspaceID string, limit int, cursor *Cursor) ([]PaymentEntry, error)
 
 	DecisionRepository
 }
@@ -128,17 +128,37 @@ func (a *Authorizer) History(ctx context.Context, workspaceID, accountID string,
 	return a.repo.AccountHistory(ctx, workspaceID, accountID, clampLimit(limit))
 }
 
-func (a *Authorizer) Reviews(ctx context.Context, workspaceID, status string, limit int) ([]ReviewEntry, error) {
+func (a *Authorizer) Reviews(ctx context.Context, workspaceID, status string, limit int, token string) ([]ReviewEntry, string, error) {
 	switch status {
 	case "", "pending", "investigating", "resolved", "closed":
 	default:
-		return nil, fmt.Errorf("ledger: unknown review status %q", status)
+		return nil, "", fmt.Errorf("ledger: unknown review status %q", status)
 	}
-	return a.repo.ListReviews(ctx, workspaceID, status, clampLimit(limit))
+	cursor, err := DecodeCursor(token)
+	if err != nil {
+		return nil, "", err
+	}
+	limit = clampLimit(limit)
+	items, err := a.repo.ListReviews(ctx, workspaceID, status, limit+1, cursor)
+	if err != nil {
+		return nil, "", err
+	}
+	next, items, err := nextCursor(items, limit, func(item ReviewEntry) Cursor { return Cursor{CreatedAt: item.CreatedAt, ID: item.PaymentID} })
+	return items, next, err
 }
 
-func (a *Authorizer) Recent(ctx context.Context, workspaceID string, limit int) ([]PaymentEntry, error) {
-	return a.repo.RecentPayments(ctx, workspaceID, clampLimit(limit))
+func (a *Authorizer) Recent(ctx context.Context, workspaceID string, limit int, token string) ([]PaymentEntry, string, error) {
+	cursor, err := DecodeCursor(token)
+	if err != nil {
+		return nil, "", err
+	}
+	limit = clampLimit(limit)
+	items, err := a.repo.RecentPayments(ctx, workspaceID, limit+1, cursor)
+	if err != nil {
+		return nil, "", err
+	}
+	next, items, err := nextCursor(items, limit, func(item PaymentEntry) Cursor { return Cursor{CreatedAt: item.CreatedAt, ID: item.PaymentID} })
+	return items, next, err
 }
 
 func clampLimit(limit int) int {

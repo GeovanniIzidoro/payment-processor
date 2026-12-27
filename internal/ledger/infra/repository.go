@@ -265,7 +265,7 @@ func (r *Repository) CreateAccount(ctx context.Context, workspaceID, ownerName, 
 	return account, nil
 }
 
-func (r *Repository) ListAccounts(ctx context.Context, workspaceID string, limit int) ([]usecase.AccountEntry, error) {
+func (r *Repository) ListAccounts(ctx context.Context, workspaceID string, limit int, cursor *usecase.Cursor) ([]usecase.AccountEntry, error) {
 	// Keep legacy demo accounts available to historical payments, but don't offer them as registered customer accounts.
 	rows, err := r.pool.Query(ctx,
 		`SELECT id::text, owner_name, currency, created_at
@@ -275,9 +275,10 @@ func (r *Repository) ListAccounts(ctx context.Context, workspaceID string, limit
 			'00000000-0000-0000-0000-000000000002'::uuid,
 			'00000000-0000-0000-0000-000000000003'::uuid
 		)
+		AND ($3::timestamptz IS NULL OR (created_at, id) < ($3::timestamptz, $4::uuid))
 		ORDER BY created_at DESC, id DESC
-		LIMIT $3`,
-		domain.MerchantSettlementAccount, workspaceID, limit,
+		LIMIT $5`,
+		domain.MerchantSettlementAccount, workspaceID, cursorTime(cursor), cursorID(cursor), limit,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list accounts: %w", err)
@@ -298,7 +299,7 @@ func (r *Repository) ListAccounts(ctx context.Context, workspaceID string, limit
 	return accounts, nil
 }
 
-func (r *Repository) ListReviews(ctx context.Context, workspaceID, status string, limit int) ([]usecase.ReviewEntry, error) {
+func (r *Repository) ListReviews(ctx context.Context, workspaceID, status string, limit int, cursor *usecase.Cursor) ([]usecase.ReviewEntry, error) {
 	rows, err := r.pool.Query(ctx,
 		`SELECT rv.payment_id, rv.status, rv.report, rv.report_pt_br, rv.recommendation, rv.decision,
 			rv.decided_by, rv.decision_reason, p.account_id, a.owner_name, p.amount_cents, p.currency,
@@ -312,9 +313,10 @@ func (r *Repository) ListReviews(ctx context.Context, workspaceID, status string
 		JOIN payments p ON p.id = rv.payment_id
 		JOIN accounts a ON a.id = p.account_id
 		WHERE p.workspace_id = $1 AND ($2 = '' OR rv.status = $2)
-		ORDER BY rv.created_at DESC
-		LIMIT $3`,
-		workspaceID, status, limit)
+		AND ($3::timestamptz IS NULL OR (rv.created_at, rv.payment_id) < ($3::timestamptz, $4::uuid))
+		ORDER BY rv.created_at DESC, rv.payment_id DESC
+		LIMIT $5`,
+		workspaceID, status, cursorTime(cursor), cursorID(cursor), limit)
 	if err != nil {
 		return nil, fmt.Errorf("query reviews: %w", err)
 	}
@@ -343,15 +345,16 @@ func (r *Repository) ListReviews(ctx context.Context, workspaceID, status string
 	return reviews, nil
 }
 
-func (r *Repository) RecentPayments(ctx context.Context, workspaceID string, limit int) ([]usecase.PaymentEntry, error) {
+func (r *Repository) RecentPayments(ctx context.Context, workspaceID string, limit int, cursor *usecase.Cursor) ([]usecase.PaymentEntry, error) {
 	rows, err := r.pool.Query(ctx,
 		`SELECT id, account_id, amount_cents, currency, status, risk_score,
 			reasons, merchant_category, created_at
 		FROM payments
 		WHERE workspace_id = $1
-		ORDER BY created_at DESC
-		LIMIT $2`,
-		workspaceID, limit)
+		AND ($2::timestamptz IS NULL OR (created_at, id) < ($2::timestamptz, $3::uuid))
+		ORDER BY created_at DESC, id DESC
+		LIMIT $4`,
+		workspaceID, cursorTime(cursor), cursorID(cursor), limit)
 	if err != nil {
 		return nil, fmt.Errorf("query recent payments: %w", err)
 	}
@@ -380,4 +383,18 @@ func sandboxAccountName(accountID string) string {
 		return "account-" + accountID[len(accountID)-4:]
 	}
 	return "account"
+}
+
+func cursorTime(cursor *usecase.Cursor) any {
+	if cursor == nil {
+		return nil
+	}
+	return cursor.CreatedAt
+}
+
+func cursorID(cursor *usecase.Cursor) any {
+	if cursor == nil {
+		return nil
+	}
+	return cursor.ID
 }

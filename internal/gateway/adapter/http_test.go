@@ -40,9 +40,9 @@ type ledgerStub struct {
 	decisionError    error
 	decisionRequest  *ledgerv1.DecideReviewRequest
 
-	recentResponse *ledgerv1.GetRecentPaymentsResponse
-	recentError    error
-	recentRequest  *ledgerv1.GetRecentPaymentsRequest
+	recentResponse  *ledgerv1.GetRecentPaymentsResponse
+	recentError     error
+	recentRequest   *ledgerv1.GetRecentPaymentsRequest
 	historyResponse *ledgerv1.GetAccountHistoryResponse
 	historyRequest  *ledgerv1.GetAccountHistoryRequest
 }
@@ -393,8 +393,11 @@ func TestListReviews(t *testing.T) {
 	if rec.Code != http.StatusOK || ledger.reviewsRequest.Status != "pending" || ledger.reviewsRequest.Limit != 100 {
 		t.Fatalf("status/request = %d/%+v", rec.Code, ledger.reviewsRequest)
 	}
-	body := decodeBody[map[string][]map[string]any](t, rec)
-	if len(body["reviews"]) != 1 || body["reviews"][0]["payment_id"] != "p1" || body["reviews"][0]["account_id"] != "c0f4b69f-ffb7-4bce-b4d2-cf4522b67ac6" || body["reviews"][0]["account_name"] != "Primary account" {
+	body := decodeBody[struct {
+		Reviews    []map[string]any `json:"reviews"`
+		NextCursor string           `json:"next_cursor"`
+	}](t, rec)
+	if len(body.Reviews) != 1 || body.Reviews[0]["payment_id"] != "p1" || body.Reviews[0]["account_id"] != "c0f4b69f-ffb7-4bce-b4d2-cf4522b67ac6" || body.Reviews[0]["account_name"] != "Primary account" {
 		t.Fatalf("unexpected reviews response: %+v", body)
 	}
 }
@@ -413,8 +416,11 @@ func TestAccounts(t *testing.T) {
 	if listRecorder.Code != http.StatusOK || ledger.accountsRequest.GetLimit() != 100 {
 		t.Fatalf("list status/limit = %d/%d", listRecorder.Code, ledger.accountsRequest.GetLimit())
 	}
-	listBody := decodeBody[map[string][]map[string]any](t, listRecorder)
-	if listBody["accounts"][0]["account_id"] != account.GetAccountId() || listBody["accounts"][0]["owner_name"] != account.GetOwnerName() {
+	listBody := decodeBody[struct {
+		Accounts   []map[string]any `json:"accounts"`
+		NextCursor string           `json:"next_cursor"`
+	}](t, listRecorder)
+	if listBody.Accounts[0]["account_id"] != account.GetAccountId() || listBody.Accounts[0]["owner_name"] != account.GetOwnerName() {
 		t.Fatalf("unexpected list response: %+v", listBody)
 	}
 
@@ -518,8 +524,11 @@ func TestRecentPayments(t *testing.T) {
 	if rec.Code != http.StatusOK || ledger.recentRequest.Limit != 5 {
 		t.Fatalf("status/request = %d/%+v", rec.Code, ledger.recentRequest)
 	}
-	body := decodeBody[map[string][]map[string]any](t, rec)
-	if len(body["payments"]) != 1 || body["payments"][0]["account_id"] != "a1" {
+	body := decodeBody[struct {
+		Payments   []map[string]any `json:"payments"`
+		NextCursor string           `json:"next_cursor"`
+	}](t, rec)
+	if len(body.Payments) != 1 || body.Payments[0]["account_id"] != "a1" {
 		t.Fatalf("unexpected recent payments response: %+v", body)
 	}
 }

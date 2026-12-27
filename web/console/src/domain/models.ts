@@ -8,6 +8,7 @@ export interface Payment {
   reasons: string[]
   merchant_category: string
   created_at_unix_ms: number
+  trace_id?: string
 }
 
 export interface PaymentRequest {
@@ -23,6 +24,11 @@ export interface LedgerAccount {
   owner_name: string
   currency: string
   created_at_unix_ms: number
+}
+
+export interface CursorPage<T> {
+  items: T[]
+  next_cursor: string
 }
 
 export interface AccountHistoryEntry {
@@ -46,6 +52,7 @@ export interface PaymentResult {
   risk_score: number
   reasons: string[]
   replayed: boolean
+  trace_id?: string
 }
 
 export interface Review {

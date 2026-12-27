@@ -70,10 +70,12 @@ message CreateAccountRequest {
 message ListAccountsRequest {
   int32 limit = 1;
   string workspace_id = 2;
+  string cursor = 3;
 }
 
 message ListAccountsResponse {
   repeated Account accounts = 1;
+  string next_cursor = 2;
 }
 
 message DecideReviewResponse {
@@ -125,10 +127,12 @@ message ListReviewsRequest {
   string status = 1;
   int32 limit = 2;
   string workspace_id = 3;
+  string cursor = 4;
 }
 
 message ListReviewsResponse {
   repeated Review reviews = 1;
+  string next_cursor = 2;
 }
 
 message DecideReviewRequest {
@@ -142,6 +146,7 @@ message DecideReviewRequest {
 message GetRecentPaymentsRequest {
   int32 limit = 1;
   string workspace_id = 2;
+  string cursor = 3;
 }
 
 message RecentPayment {
@@ -158,4 +163,5 @@ message RecentPayment {
 
 message GetRecentPaymentsResponse {
   repeated RecentPayment payments = 1;
+  string next_cursor = 2;
 }

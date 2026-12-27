@@ -54,11 +54,15 @@ type consumerAdvisorStub struct {
 	calls int
 	got   domain.PaymentCase
 	err   error
+	errs  []error
 }
 
 func (a *consumerAdvisorStub) Investigate(_ context.Context, c domain.PaymentCase) (domain.Report, error) {
 	a.calls++
 	a.got = c
+	if a.calls <= len(a.errs) {
+		return domain.Report{PaymentID: c.PaymentID}, a.errs[a.calls-1]
+	}
 	return domain.Report{PaymentID: c.PaymentID}, a.err
 }
 
@@ -145,5 +149,26 @@ func TestConsumerRunRetriesThenDeadLettersFailedInvestigation(t *testing.T) {
 	}
 	if len(deadLetters.messages) != 1 || len(reader.commits) != 1 {
 		t.Fatalf("deadletters=%d commits=%d", len(deadLetters.messages), len(reader.commits))
+	}
+}
+
+func TestConsumerRunCommitsAfterTransientInvestigationRecovery(t *testing.T) {
+	reader := &readerStub{messages: []kafkago.Message{{
+		Topic: "payments.events", Partition: 1, Offset: 12, Key: []byte("pay-retry"),
+		Value: []byte(`{"workspace_id":"workspace-1","payment_id":"pay-retry","status":"manual_review"}`),
+	}}}
+	a := &consumerAdvisorStub{errs: []error{errors.New("model temporarily unavailable")}}
+	reviews := &consumerReviewsStub{}
+	inv := usecase.NewInvestigator(a, reviews, consumerProgressStub{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	deadLetters := &deadLetterWriterStub{}
+	err := NewConsumer(reader, deadLetters, inv, slog.New(slog.NewTextHandler(io.Discard, nil))).Run(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "fetch message") {
+		t.Fatalf("Run() error = %v, want exhausted reader error after successful retry", err)
+	}
+	if a.calls != 2 || reviews.resolves != 1 {
+		t.Fatalf("advisor calls=%d review resolves=%d, want retry then resolve once", a.calls, reviews.resolves)
+	}
+	if len(deadLetters.messages) != 0 || len(reader.commits) != 1 || reader.commits[0].Offset != 12 {
+		t.Fatalf("deadletters=%d commits=%#v, want successful message committed without DLQ", len(deadLetters.messages), reader.commits)
 	}
 }

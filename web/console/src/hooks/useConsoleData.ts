@@ -7,30 +7,67 @@ export type { FeedRow } from './useLiveActivity'
 
 export function usePayments(gateway: PaymentConsole) {
   const [payments, setPayments] = useState<Payment[]>([])
-  const refreshPayments = useCallback(async () => setPayments(await gateway.recentPayments()), [gateway])
-  return { payments, setPayments, refreshPayments }
+  const [nextCursor, setNextCursor] = useState('')
+  const refreshPayments = useCallback(async () => {
+    const page = await gateway.recentPaymentsPage()
+    setPayments(page.items)
+    setNextCursor(page.next_cursor)
+  }, [gateway])
+  const loadMorePayments = useCallback(async () => {
+    if (!nextCursor) return
+    const page = await gateway.recentPaymentsPage(nextCursor)
+    setPayments((current) => appendUnique(current, page.items, (payment) => payment.payment_id))
+    setNextCursor(page.next_cursor)
+  }, [gateway, nextCursor])
+  return { payments, setPayments, refreshPayments, loadMorePayments, hasMorePayments: Boolean(nextCursor) }
 }
 
 export function useReviewQueue(gateway: PaymentConsole) {
   const [reviews, setReviews] = useState<Review[]>([])
-  const refreshReviews = useCallback(async () => setReviews(await gateway.listReviews()), [gateway])
-  return { reviews, setReviews, refreshReviews }
+  const [nextCursor, setNextCursor] = useState('')
+  const refreshReviews = useCallback(async () => {
+    const page = await gateway.listReviewsPage()
+    setReviews(page.items)
+    setNextCursor(page.next_cursor)
+  }, [gateway])
+  const loadMoreReviews = useCallback(async () => {
+    if (!nextCursor) return
+    const page = await gateway.listReviewsPage(nextCursor)
+    setReviews((current) => appendUnique(current, page.items, (review) => review.payment_id))
+    setNextCursor(page.next_cursor)
+  }, [gateway, nextCursor])
+  return { reviews, setReviews, refreshReviews, loadMoreReviews, hasMoreReviews: Boolean(nextCursor) }
 }
 
 export function useConsoleData(gateway: PaymentConsole, onError: (message: string) => void) {
   const [accounts, setAccounts] = useState<LedgerAccount[]>([])
+  const [accountsCursor, setAccountsCursor] = useState('')
   const [paymentsLoading, setPaymentsLoading] = useState(false)
   const [reviewsLoading, setReviewsLoading] = useState(false)
   const [accountsLoading, setAccountsLoading] = useState(false)
-  const { payments, setPayments } = usePayments(gateway)
-  const { reviews, setReviews, refreshReviews } = useReviewQueue(gateway)
+  const { payments, setPayments, loadMorePayments, hasMorePayments } = usePayments(gateway)
+  const { reviews, setReviews, refreshReviews, loadMoreReviews, hasMoreReviews } = useReviewQueue(gateway)
   const { health, feedState, activity, setActivity, offline, setOffline } = useLiveActivity(gateway, setPayments, refreshReviews, onError)
 
   const refreshAccounts = useCallback(async () => {
     setAccountsLoading(true)
-    try { setAccounts(await gateway.listAccounts()) }
+    try {
+      const page = await gateway.listAccountsPage()
+      setAccounts(page.items)
+      setAccountsCursor(page.next_cursor)
+    }
     finally { setAccountsLoading(false) }
   }, [gateway])
+
+  const loadMoreAccounts = useCallback(async () => {
+    if (!accountsCursor) return
+    setAccountsLoading(true)
+    try {
+      const page = await gateway.listAccountsPage(accountsCursor)
+      setAccounts((current) => appendUnique(current, page.items, (account) => account.account_id))
+      setAccountsCursor(page.next_cursor)
+    } finally { setAccountsLoading(false) }
+  }, [accountsCursor, gateway])
 
   useEffect(() => {
     let active = true
@@ -39,14 +76,15 @@ export function useConsoleData(gateway: PaymentConsole, onError: (message: strin
         setPaymentsLoading(true)
         setReviewsLoading(true)
         setAccountsLoading(true)
-        const [loadedPayments, loadedReviews, loadedAccounts] = await Promise.all([
-          gateway.recentPayments(), gateway.listReviews(), gateway.listAccounts(),
+        const [paymentPage, reviewPage, accountPage] = await Promise.all([
+          gateway.recentPaymentsPage(), gateway.listReviewsPage(), gateway.listAccountsPage(),
         ])
         if (active) {
-          setPayments(loadedPayments)
-          setReviews(loadedReviews)
-          setAccounts(loadedAccounts)
-          setActivity(loadedPayments.map((payment) => ({
+          setPayments(paymentPage.items)
+          setReviews(reviewPage.items)
+          setAccounts(accountPage.items)
+          setAccountsCursor(accountPage.next_cursor)
+          setActivity(paymentPage.items.map((payment) => ({
             id: `payment-${payment.payment_id}`, kind: 'payment' as const, payment,
             occurredAt: payment.created_at_unix_ms,
           })).slice(0, 30))
@@ -61,7 +99,8 @@ export function useConsoleData(gateway: PaymentConsole, onError: (message: strin
   }, [gateway, onError, setActivity, setPayments, setReviews])
 
   const refreshPaymentsAndActivity = useCallback(async () => {
-    const result = await gateway.recentPayments()
+    const page = await gateway.recentPaymentsPage()
+    const result = page.items
     setPayments(result)
     setActivity((current) => {
       const historicalRows = result.map((payment) => ({
@@ -79,5 +118,12 @@ export function useConsoleData(gateway: PaymentConsole, onError: (message: strin
     health, feedState, payments, setPayments, reviews, setReviews, accounts, setAccounts,
     activity, setActivity, paymentsLoading, reviewsLoading, accountsLoading, offline, setOffline,
     refreshPayments: refreshPaymentsAndActivity, refreshReviews, refreshAccounts,
+    loadMorePayments, loadMoreReviews, loadMoreAccounts,
+    hasMorePayments, hasMoreReviews, hasMoreAccounts: Boolean(accountsCursor),
   }
+}
+
+function appendUnique<T>(current: T[], incoming: T[], key: (item: T) => string): T[] {
+  const seen = new Set(current.map(key))
+  return [...current, ...incoming.filter((item) => !seen.has(key(item)))]
 }

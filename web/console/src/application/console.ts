@@ -1,4 +1,4 @@
-import type { AccountHistoryEntry, CreateAccountRequest, LedgerAccount, Payment, PaymentRequest, PaymentResult, Review, ReviewDecision, ReviewProgress } from '../domain/models'
+import type { AccountHistoryEntry, CreateAccountRequest, CursorPage, LedgerAccount, Payment, PaymentRequest, PaymentResult, Review, ReviewDecision, ReviewProgress } from '../domain/models'
 
 export type ConnectionState = 'connecting' | 'connected' | 'disconnected'
 
@@ -10,10 +10,13 @@ export type GatewayEvent =
 export interface PaymentGatewayPort {
   health(): Promise<void>
   listAccounts(): Promise<LedgerAccount[]>
+  listAccountsPage(cursor?: string): Promise<CursorPage<LedgerAccount>>
   accountHistory(accountId: string): Promise<AccountHistoryEntry[]>
   createAccount(request: CreateAccountRequest): Promise<LedgerAccount>
   recentPayments(): Promise<Payment[]>
+  recentPaymentsPage(cursor?: string): Promise<CursorPage<Payment>>
   listReviews(): Promise<Review[]>
+  listReviewsPage(cursor?: string): Promise<CursorPage<Review>>
   createPayment(request: PaymentRequest, idempotencyKey: string): Promise<PaymentResult>
   decideReview(paymentId: string, decision: ReviewDecision, operator: string, reason: string): Promise<{ payment_id: string; status: string }>
   subscribeToFeed(onEvent: (event: GatewayEvent) => void, onState: (state: ConnectionState) => void): () => void
@@ -35,6 +38,10 @@ export class PaymentConsole {
     return this.gateway.listAccounts()
   }
 
+  listAccountsPage(cursor?: string) {
+    return this.gateway.listAccountsPage(cursor)
+  }
+
   accountHistory(accountId: string) {
     return this.gateway.accountHistory(accountId)
   }
@@ -47,8 +54,16 @@ export class PaymentConsole {
     return this.gateway.recentPayments()
   }
 
+  recentPaymentsPage(cursor?: string) {
+    return this.gateway.recentPaymentsPage(cursor)
+  }
+
   listReviews() {
     return this.gateway.listReviews()
+  }
+
+  listReviewsPage(cursor?: string) {
+    return this.gateway.listReviewsPage(cursor)
   }
 
   createPayment(request: PaymentRequest) {

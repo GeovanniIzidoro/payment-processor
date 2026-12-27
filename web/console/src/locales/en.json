@@ -127,7 +127,17 @@
       "password_reset_if_account_exists": "If an account exists for this email, we will send password reset instructions.",
       "password_reset_complete": "Password updated. Sign in with your new password."
     },
-    "errors": {
+    "demo": {
+    "eyebrow": "GUIDED DEMO",
+    "title": "Show the payment journey",
+    "description": "Run three synthetic scenarios, then review the decision and open its distributed trace.",
+    "approved": "Create an approved payment with the clean test card.",
+    "denied": "Create a declined payment with the blocked test card.",
+    "review": "Create a manual review case and record a human decision.",
+    "trace": "Open a payment detail and follow its trace in Jaeger.",
+    "openQueue": "Open review queue"
+  },
+  "errors": {
       "account_registration_failed": "We could not create the account. Please try again.",
       "authentication_required": "Sign in again to continue.",
       "authentication_unavailable": "We could not validate your session right now.",
@@ -377,7 +387,9 @@
     "pageOf": "Page {{current}} of {{total}}",
     "previous": "Previous",
     "next": "Next",
-    "noReasons": "No reasons recorded"
+    "noReasons": "No reasons recorded",
+    "trace": "Distributed trace",
+    "openTrace": "Open in Jaeger"
   },
   "tooltips": {
     "risk": "Score from 0% to 100% calculated by the fraud engine; higher values indicate more risk signals.",
@@ -435,6 +447,7 @@
   "common": {
     "unknown": "Unknown",
     "justNow": "Just now",
+    "loadMore": "Load more",
     "notAvailable": "—"
   },
   "errors": {

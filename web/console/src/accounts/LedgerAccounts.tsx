@@ -7,6 +7,8 @@ import type { CreateAccountRequest, LedgerAccount } from '../domain/models'
 type AccountsPageProps = {
   accounts: LedgerAccount[]
   loading: boolean
+  hasMore: boolean
+  onLoadMore: () => void
 }
 
 type LedgerAccountModalProps = {
@@ -14,7 +16,7 @@ type LedgerAccountModalProps = {
   onSubmit: (request: CreateAccountRequest) => Promise<void>
 }
 
-export function AccountsPage({ accounts, loading }: AccountsPageProps) {
+export function AccountsPage({ accounts, loading, hasMore, onLoadMore }: AccountsPageProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.resolvedLanguage === 'pt-BR' ? 'pt-BR' : 'en-US'
   const dateFormatter = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
@@ -38,6 +40,7 @@ export function AccountsPage({ accounts, loading }: AccountsPageProps) {
           <p>{t('accounts.emptyDescription')}</p>
         </div>
       ) : (
+        <>
         <div className="table-scroll">
           <table className="accounts-table">
             <colgroup><col className="accounts-col-owner" /><col className="accounts-col-id" /><col className="accounts-col-currency" /><col className="accounts-col-created" /></colgroup>
@@ -56,6 +59,8 @@ export function AccountsPage({ accounts, loading }: AccountsPageProps) {
             </tbody>
           </table>
         </div>
+        {hasMore && <div className="table-pagination"><button className="button button-secondary" type="button" onClick={onLoadMore}>{t('common.loadMore')}</button></div>}
+        </>
       )}
     </section>
   )

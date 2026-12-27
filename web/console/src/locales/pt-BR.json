@@ -127,7 +127,17 @@
       "password_reset_if_account_exists": "Se houver uma conta com esse e-mail, enviaremos instruções para redefinir a senha.",
       "password_reset_complete": "Senha atualizada. Entre com a nova senha."
     },
-    "errors": {
+    "demo": {
+    "eyebrow": "DEMONSTRA??O GUIADA",
+    "title": "Apresente o fluxo de pagamentos",
+    "description": "Execute tr?s cen?rios sint?ticos, revise a decis?o e abra o trace distribu?do.",
+    "approved": "Crie um pagamento aprovado com o cart?o de teste leg?timo.",
+    "denied": "Crie um pagamento recusado com o cart?o bloqueado.",
+    "review": "Crie um caso de an?lise manual e registre uma decis?o humana.",
+    "trace": "Abra o detalhe do pagamento e acompanhe o trace no Jaeger.",
+    "openQueue": "Abrir fila de an?lise"
+  },
+  "errors": {
       "account_registration_failed": "Não foi possível criar a conta. Tente novamente.",
       "authentication_required": "Entre novamente para continuar.",
       "authentication_unavailable": "Não foi possível validar sua sessão agora.",
@@ -377,7 +387,9 @@
     "pageOf": "Página {{current}} de {{total}}",
     "previous": "Anterior",
     "next": "Próxima",
-    "noReasons": "Nenhum motivo registrado"
+    "noReasons": "Nenhum motivo registrado",
+    "trace": "Trace distribu?do",
+    "openTrace": "Abrir no Jaeger"
   },
   "tooltips": {
     "risk": "Pontuação entre 0% e 100% calculada pelo motor antifraude; valores maiores indicam mais sinais de risco.",
@@ -435,6 +447,7 @@
   "common": {
     "unknown": "Desconhecido",
     "justNow": "Agora mesmo",
+    "loadMore": "Carregar mais",
     "notAvailable": "—"
   },
   "errors": {

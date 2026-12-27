@@ -255,6 +255,12 @@ h1, h2, h3, p { margin: 0; }
 .payment-advanced-filters input, .payment-advanced-filters select { min-width: 125px; height: 34px; padding: 0 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); font: inherit; }
 .table-pagination { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 20px; color: var(--text-secondary); font-size: 12px; }
 .table-pagination .button { min-height: 34px; padding: 0 12px; }
+.demo-guide { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.2fr); gap: 12px 28px; margin-bottom: 18px; padding: 22px 24px; }
+.demo-guide h2 { margin: 5px 0 6px; font-size: 20px; }
+.demo-guide p { margin: 0; color: var(--text-secondary); }
+.demo-guide ol { margin: 0; padding-left: 22px; color: var(--text-secondary); font-size: 13px; line-height: 1.8; }
+.demo-guide-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media (max-width: 700px) { .demo-guide { grid-template-columns: 1fr; } .demo-guide-actions { grid-column: auto; } }
 
 .review-panel { margin-bottom: 18px; }
 .review-panel .panel-heading { min-height: 62px; }
@@ -427,6 +433,9 @@ td small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px
 .drawer-section-title h3 { color: var(--ink); font: 700 13px 'Manrope', sans-serif; }
 .drawer-section-title span:not(.stream-pill) { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
 .report-card { padding: 13px; border: 1px solid var(--line-soft); border-radius: 8px; color: var(--text-secondary); background: var(--surface-muted); font-size: 12px; line-height: 1.65; white-space: pre-wrap; }
+.payment-trace { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.payment-trace > div { display: grid; gap: 5px; min-width: 0; }
+.payment-trace code { color: var(--text-secondary); font-size: 11px; overflow-wrap: anywhere; }
 .investigation-report { display: grid; gap: 7px; margin-top: 12px; }
 .investigation-report-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .report-language-switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-muted); }

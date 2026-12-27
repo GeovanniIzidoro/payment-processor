@@ -34,6 +34,37 @@ test('isolates real API, browser session, review stream and details between two 
     })
     expect(createPayment.ok()).toBeTruthy()
     const payment = await createPayment.json() as { payment_id: string }
+    const secondAccountResponse = await customerA.context.request.post('/v1/accounts', {
+      headers: { 'X-Workspace-ID': customerA.workspaceId },
+      data: { owner_name: 'E2E workspace account two', currency: 'BRL' },
+    })
+    expect(secondAccountResponse.status()).toBe(201)
+    const secondAccount = await secondAccountResponse.json() as { account_id: string }
+    const secondPaymentResponse = await customerA.context.request.post('/v1/payments', {
+      headers: { 'X-Workspace-ID': customerA.workspaceId, 'Idempotency-Key': `e2e-second-${suffix}` },
+      data: { account_id: secondAccount.account_id, card_fingerprint: 'fp_demo_ok', amount_cents: 2500, currency: 'BRL', merchant_category: 'groceries' },
+    })
+    expect(secondPaymentResponse.ok()).toBeTruthy()
+    const secondPayment = await secondPaymentResponse.json() as { payment_id: string }
+
+    const accountsPageOne = await customerA.context.request.get('/v1/accounts?limit=1')
+    const firstAccountPage = await accountsPageOne.json() as { accounts: Array<{ account_id: string }>; next_cursor: string }
+    expect(firstAccountPage.accounts).toHaveLength(1)
+    expect(firstAccountPage.next_cursor).toBeTruthy()
+    const accountsPageTwo = await customerA.context.request.get(`/v1/accounts?limit=1&cursor=${encodeURIComponent(firstAccountPage.next_cursor)}`)
+    const secondAccountPage = await accountsPageTwo.json() as { accounts: Array<{ account_id: string }>; next_cursor: string }
+    expect(secondAccountPage.accounts).toHaveLength(1)
+    expect(secondAccountPage.accounts[0].account_id).not.toBe(firstAccountPage.accounts[0].account_id)
+
+    const paymentsPageOne = await customerA.context.request.get('/v1/payments/recent?limit=1')
+    const firstPaymentPage = await paymentsPageOne.json() as { payments: Array<{ payment_id: string }>; next_cursor: string }
+    expect(firstPaymentPage.payments).toHaveLength(1)
+    expect(firstPaymentPage.next_cursor).toBeTruthy()
+    const paymentsPageTwo = await customerA.context.request.get(`/v1/payments/recent?limit=1&cursor=${encodeURIComponent(firstPaymentPage.next_cursor)}`)
+    const secondPaymentPage = await paymentsPageTwo.json() as { payments: Array<{ payment_id: string }> }
+    expect(secondPaymentPage.payments).toHaveLength(1)
+    expect(secondPaymentPage.payments[0].payment_id).not.toBe(firstPaymentPage.payments[0].payment_id)
+    expect([payment.payment_id, secondPayment.payment_id]).toContain(firstPaymentPage.payments[0].payment_id)
 
     for (const path of ['/v1/accounts?limit=100', '/v1/payments/recent?limit=100', '/v1/reviews?limit=100']) {
       const response = await customerB.context.request.get(path)

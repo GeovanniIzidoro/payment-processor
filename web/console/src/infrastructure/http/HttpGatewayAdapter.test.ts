@@ -24,6 +24,14 @@ describe('HttpGatewayAdapter', () => {
     expect(fetcher).toHaveBeenCalledWith('/v1/accounts?limit=100', { credentials: 'same-origin' })
   })
 
+  it('loads the next accounts page using an encoded cursor', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ accounts: [], next_cursor: 'next-token' }), { status: 200 }))
+    const adapter = new HttpGatewayAdapter(fetcher)
+
+    await expect(adapter.listAccountsPage('cursor+/=')).resolves.toEqual({ items: [], next_cursor: 'next-token' })
+    expect(fetcher).toHaveBeenCalledWith('/v1/accounts?limit=100&cursor=cursor%2B%2F%3D', { credentials: 'same-origin' })
+  })
+
   it('scopes gateway requests to the active workspace', async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ reviews: [] }), { status: 200 }))
     const adapter = new HttpGatewayAdapter(fetcher)
@@ -84,10 +92,10 @@ describe('HttpGatewayAdapter', () => {
       risk_score: 0.1,
       reasons: [],
       replayed: false,
-    }), { status: 201 }))
+    }), { status: 201, headers: { 'X-Trace-ID': '4bf92f3577b34da6a3ce929d0e0e4736' } }))
     const adapter = new HttpGatewayAdapter(fetcher)
 
-    await adapter.createPayment(payment, 'request-key')
+    await expect(adapter.createPayment(payment, 'request-key')).resolves.toMatchObject({ trace_id: '4bf92f3577b34da6a3ce929d0e0e4736' })
 
     expect(fetcher).toHaveBeenCalledWith('/v1/payments', {
       method: 'POST',

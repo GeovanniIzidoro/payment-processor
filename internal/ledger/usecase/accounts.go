@@ -30,6 +30,16 @@ func (a *Authorizer) CreateAccount(ctx context.Context, workspaceID, ownerName, 
 	return a.repo.CreateAccount(ctx, workspaceID, ownerName, currency)
 }
 
-func (a *Authorizer) Accounts(ctx context.Context, workspaceID string, limit int) ([]AccountEntry, error) {
-	return a.repo.ListAccounts(ctx, workspaceID, clampLimit(limit))
+func (a *Authorizer) Accounts(ctx context.Context, workspaceID string, limit int, token string) ([]AccountEntry, string, error) {
+	cursor, err := DecodeCursor(token)
+	if err != nil {
+		return nil, "", err
+	}
+	limit = clampLimit(limit)
+	items, err := a.repo.ListAccounts(ctx, workspaceID, limit+1, cursor)
+	if err != nil {
+		return nil, "", err
+	}
+	next, items, err := nextCursor(items, limit, func(item AccountEntry) Cursor { return Cursor{CreatedAt: item.CreatedAt, ID: item.AccountID} })
+	return items, next, err
 }

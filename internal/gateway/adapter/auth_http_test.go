@@ -242,6 +242,29 @@ func TestAuthRateLimitReturnsStableError(t *testing.T) {
 	}
 }
 
+func TestRemoteClientIPOnlyTrustsForwardedHeaderFromPrivateProxy(t *testing.T) {
+	tests := []struct {
+		name       string
+		remoteAddr string
+		xRealIP    string
+		want       string
+	}{
+		{name: "trusted private proxy", remoteAddr: "10.0.0.4:8080", xRealIP: "203.0.113.8", want: "203.0.113.8"},
+		{name: "untrusted public peer cannot spoof", remoteAddr: "198.51.100.9:8080", xRealIP: "203.0.113.8", want: "198.51.100.9"},
+		{name: "malformed forwarded value falls back", remoteAddr: "127.0.0.1:8080", xRealIP: "not-an-ip", want: "127.0.0.1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/v1/auth/login", nil)
+			request.RemoteAddr = tt.remoteAddr
+			request.Header.Set("X-Real-IP", tt.xRealIP)
+			if got := remoteClientIP(request); got != tt.want {
+				t.Fatalf("remoteClientIP() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestAuthUnexpectedCurrentUserErrorIsNotReportedAsExpired(t *testing.T) {
 	handler := NewAuthHandler(&authServiceFake{currentUserErr: errors.New("database unavailable")}, slog.New(slog.NewTextHandler(new(strings.Builder), nil)), false)
 	request := httptest.NewRequest(http.MethodGet, "/v1/auth/me", nil)

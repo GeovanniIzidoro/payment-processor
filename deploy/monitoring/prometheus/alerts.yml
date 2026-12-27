@@ -17,6 +17,14 @@ groups:
         annotations:
           summary: "Ledger outbox backlog is above 100 events"
           description: "Check Kafka health and the ledger outbox relay."
+      - alert: LedgerOutboxDeliveryStalled
+        expr: ledger_outbox_oldest_unpublished_seconds > 60
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The oldest Ledger outbox event is more than one minute old"
+          description: "Check Redpanda availability, relay logs, and credentials."
       - alert: AuthenticationEmailDeliveryFailing
         expr: increase(gateway_auth_mail_delivery_failures_total[10m]) > 0
         labels:
@@ -39,3 +47,11 @@ groups:
         annotations:
           summary: "Gateway server error rate exceeded 5%"
           description: "Inspect Gateway logs and dependency health."
+      - alert: GatewayPaymentLatencyHigh
+        expr: histogram_quantile(0.95, sum(rate(gateway_http_request_duration_seconds_bucket{route="/v1/payments"}[5m])) by (le)) > 2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Gateway payment p95 latency is above two seconds"
+          description: "Follow the payment trace through Ledger and Fraud to find the slow dependency."

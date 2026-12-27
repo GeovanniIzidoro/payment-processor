@@ -545,6 +545,7 @@ type ListAccountsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Limit         int32                  `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"`
 	WorkspaceId   string                 `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	Cursor        string                 `protobuf:"bytes,3,opt,name=cursor,proto3" json:"cursor,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -593,9 +594,17 @@ func (x *ListAccountsRequest) GetWorkspaceId() string {
 	return ""
 }
 
+func (x *ListAccountsRequest) GetCursor() string {
+	if x != nil {
+		return x.Cursor
+	}
+	return ""
+}
+
 type ListAccountsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Accounts      []*Account             `protobuf:"bytes,1,rep,name=accounts,proto3" json:"accounts,omitempty"`
+	NextCursor    string                 `protobuf:"bytes,2,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -635,6 +644,13 @@ func (x *ListAccountsResponse) GetAccounts() []*Account {
 		return x.Accounts
 	}
 	return nil
+}
+
+func (x *ListAccountsResponse) GetNextCursor() string {
+	if x != nil {
+		return x.NextCursor
+	}
+	return ""
 }
 
 type DecideReviewResponse struct {
@@ -977,6 +993,7 @@ type ListReviewsRequest struct {
 	Status        string `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
 	Limit         int32  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
 	WorkspaceId   string `protobuf:"bytes,3,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	Cursor        string `protobuf:"bytes,4,opt,name=cursor,proto3" json:"cursor,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1032,9 +1049,17 @@ func (x *ListReviewsRequest) GetWorkspaceId() string {
 	return ""
 }
 
+func (x *ListReviewsRequest) GetCursor() string {
+	if x != nil {
+		return x.Cursor
+	}
+	return ""
+}
+
 type ListReviewsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Reviews       []*Review              `protobuf:"bytes,1,rep,name=reviews,proto3" json:"reviews,omitempty"`
+	NextCursor    string                 `protobuf:"bytes,2,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1074,6 +1099,13 @@ func (x *ListReviewsResponse) GetReviews() []*Review {
 		return x.Reviews
 	}
 	return nil
+}
+
+func (x *ListReviewsResponse) GetNextCursor() string {
+	if x != nil {
+		return x.NextCursor
+	}
+	return ""
 }
 
 type DecideReviewRequest struct {
@@ -1156,6 +1188,7 @@ type GetRecentPaymentsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Limit         int32                  `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"`
 	WorkspaceId   string                 `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	Cursor        string                 `protobuf:"bytes,3,opt,name=cursor,proto3" json:"cursor,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1200,6 +1233,13 @@ func (x *GetRecentPaymentsRequest) GetLimit() int32 {
 func (x *GetRecentPaymentsRequest) GetWorkspaceId() string {
 	if x != nil {
 		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *GetRecentPaymentsRequest) GetCursor() string {
+	if x != nil {
+		return x.Cursor
 	}
 	return ""
 }
@@ -1315,6 +1355,7 @@ func (x *RecentPayment) GetCreatedAtUnixMs() int64 {
 type GetRecentPaymentsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Payments      []*RecentPayment       `protobuf:"bytes,1,rep,name=payments,proto3" json:"payments,omitempty"`
+	NextCursor    string                 `protobuf:"bytes,2,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1354,6 +1395,13 @@ func (x *GetRecentPaymentsResponse) GetPayments() []*RecentPayment {
 		return x.Payments
 	}
 	return nil
+}
+
+func (x *GetRecentPaymentsResponse) GetNextCursor() string {
+	if x != nil {
+		return x.NextCursor
+	}
+	return ""
 }
 
 var File_ledger_v1_ledger_proto protoreflect.FileDescriptor
@@ -1411,12 +1459,15 @@ const file_ledger_v1_ledger_proto_rawDesc = "" +
 	"\n" +
 	"owner_name\x18\x01 \x01(\tR\townerName\x12\x1a\n" +
 	"\bcurrency\x18\x02 \x01(\tR\bcurrency\x12!\n" +
-	"\fworkspace_id\x18\x03 \x01(\tR\vworkspaceId\"N\n" +
+	"\fworkspace_id\x18\x03 \x01(\tR\vworkspaceId\"f\n" +
 	"\x13ListAccountsRequest\x12\x14\n" +
 	"\x05limit\x18\x01 \x01(\x05R\x05limit\x12!\n" +
-	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\"F\n" +
+	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x16\n" +
+	"\x06cursor\x18\x03 \x01(\tR\x06cursor\"g\n" +
 	"\x14ListAccountsResponse\x12.\n" +
-	"\baccounts\x18\x01 \x03(\v2\x12.ledger.v1.AccountR\baccounts\"\x86\x01\n" +
+	"\baccounts\x18\x01 \x03(\v2\x12.ledger.v1.AccountR\baccounts\x12\x1f\n" +
+	"\vnext_cursor\x18\x02 \x01(\tR\n" +
+	"nextCursor\"\x86\x01\n" +
 	"\x14DecideReviewResponse\x12\x1d\n" +
 	"\n" +
 	"payment_id\x18\x01 \x01(\tR\tpaymentId\x12\x16\n" +
@@ -1445,23 +1496,27 @@ const file_ledger_v1_ledger_proto_rawDesc = "" +
 	"\tclient_ip\x18\x06 \x01(\tR\bclientIp\x12-\n" +
 	"\x13occurred_at_unix_ms\x18\a \x01(\x03R\x10occurredAtUnixMs\"N\n" +
 	"\x19GetAccountHistoryResponse\x121\n" +
-	"\aentries\x18\x01 \x03(\v2\x17.ledger.v1.HistoryEntryR\aentries\"e\n" +
+	"\aentries\x18\x01 \x03(\v2\x17.ledger.v1.HistoryEntryR\aentries\"}\n" +
 	"\x12ListReviewsRequest\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12!\n" +
-	"\fworkspace_id\x18\x03 \x01(\tR\vworkspaceId\"B\n" +
+	"\fworkspace_id\x18\x03 \x01(\tR\vworkspaceId\x12\x16\n" +
+	"\x06cursor\x18\x04 \x01(\tR\x06cursor\"c\n" +
 	"\x13ListReviewsResponse\x12+\n" +
-	"\areviews\x18\x01 \x03(\v2\x11.ledger.v1.ReviewR\areviews\"\xa7\x01\n" +
+	"\areviews\x18\x01 \x03(\v2\x11.ledger.v1.ReviewR\areviews\x12\x1f\n" +
+	"\vnext_cursor\x18\x02 \x01(\tR\n" +
+	"nextCursor\"\xa7\x01\n" +
 	"\x13DecideReviewRequest\x12\x1d\n" +
 	"\n" +
 	"payment_id\x18\x01 \x01(\tR\tpaymentId\x12\x1a\n" +
 	"\bdecision\x18\x02 \x01(\tR\bdecision\x12\x1a\n" +
 	"\boperator\x18\x03 \x01(\tR\boperator\x12!\n" +
 	"\fworkspace_id\x18\x04 \x01(\tR\vworkspaceId\x12\x16\n" +
-	"\x06reason\x18\x05 \x01(\tR\x06reason\"S\n" +
+	"\x06reason\x18\x05 \x01(\tR\x06reason\"k\n" +
 	"\x18GetRecentPaymentsRequest\x12\x14\n" +
 	"\x05limit\x18\x01 \x01(\x05R\x05limit\x12!\n" +
-	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\"\xb7\x02\n" +
+	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x16\n" +
+	"\x06cursor\x18\x03 \x01(\tR\x06cursor\"\xb7\x02\n" +
 	"\rRecentPayment\x12\x1d\n" +
 	"\n" +
 	"payment_id\x18\x01 \x01(\tR\tpaymentId\x12\x1d\n" +
@@ -1474,9 +1529,11 @@ const file_ledger_v1_ledger_proto_rawDesc = "" +
 	"risk_score\x18\x06 \x01(\x01R\triskScore\x12\x18\n" +
 	"\areasons\x18\a \x03(\tR\areasons\x12+\n" +
 	"\x11merchant_category\x18\b \x01(\tR\x10merchantCategory\x12+\n" +
-	"\x12created_at_unix_ms\x18\t \x01(\x03R\x0fcreatedAtUnixMs\"Q\n" +
+	"\x12created_at_unix_ms\x18\t \x01(\x03R\x0fcreatedAtUnixMs\"r\n" +
 	"\x19GetRecentPaymentsResponse\x124\n" +
-	"\bpayments\x18\x01 \x03(\v2\x18.ledger.v1.RecentPaymentR\bpayments*\x89\x01\n" +
+	"\bpayments\x18\x01 \x03(\v2\x18.ledger.v1.RecentPaymentR\bpayments\x12\x1f\n" +
+	"\vnext_cursor\x18\x02 \x01(\tR\n" +
+	"nextCursor*\x89\x01\n" +
 	"\rPaymentStatus\x12\x1e\n" +
 	"\x1aPAYMENT_STATUS_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17PAYMENT_STATUS_APPROVED\x10\x01\x12\x19\n" +

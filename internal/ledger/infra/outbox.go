@@ -17,6 +17,10 @@ var outboxUnpublished = metrics.NewGauge(
 	"ledger_outbox_unpublished",
 	"Outbox rows waiting for publication. Growth means Kafka trouble.")
 
+var outboxOldestUnpublishedAge = metrics.NewGauge(
+	"ledger_outbox_oldest_unpublished_seconds",
+	"Age in seconds of the oldest unpublished outbox row.")
+
 var reviewQueue = metrics.NewGaugeVec(
 	"ledger_reviews",
 	"Review cases by current status",
@@ -62,6 +66,12 @@ func (r *OutboxRelay) Run(ctx context.Context) {
 			if err := r.pool.QueryRow(ctx,
 				`SELECT count(*) FROM outbox WHERE published_at IS NULL`).Scan(&pending); err == nil {
 				outboxUnpublished.WithLabelValues().Set(float64(pending))
+			}
+			var oldestAge float64
+			if err := r.pool.QueryRow(ctx, `
+				SELECT COALESCE(EXTRACT(EPOCH FROM (NOW() - MIN(created_at))), 0)
+				FROM outbox WHERE published_at IS NULL`).Scan(&oldestAge); err == nil {
+				outboxOldestUnpublishedAge.WithLabelValues().Set(oldestAge)
 			}
 			r.observeReviewQueue(ctx)
 		case <-retentionTicker.C:

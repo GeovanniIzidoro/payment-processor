@@ -58,11 +58,11 @@ func (r *repoStub) AccountHistory(_ context.Context, _, _ string, _ int) ([]usec
 	return r.historyRows, r.historyErr
 }
 
-func (r *repoStub) ListReviews(_ context.Context, _, _ string, _ int) ([]usecase.ReviewEntry, error) {
+func (r *repoStub) ListReviews(_ context.Context, _, _ string, _ int, _ *usecase.Cursor) ([]usecase.ReviewEntry, error) {
 	return r.reviewRows, r.reviewErr
 }
 
-func (r *repoStub) RecentPayments(_ context.Context, _ string, _ int) ([]usecase.PaymentEntry, error) {
+func (r *repoStub) RecentPayments(_ context.Context, _ string, _ int, _ *usecase.Cursor) ([]usecase.PaymentEntry, error) {
 	return r.recentRows, r.recentErr
 }
 
@@ -70,7 +70,7 @@ func (r *repoStub) CreateAccount(_ context.Context, _, _, _ string) (usecase.Acc
 	return r.createdAccount, r.createAccountErr
 }
 
-func (r *repoStub) ListAccounts(_ context.Context, _ string, _ int) ([]usecase.AccountEntry, error) {
+func (r *repoStub) ListAccounts(_ context.Context, _ string, _ int, _ *usecase.Cursor) ([]usecase.AccountEntry, error) {
 	return r.accountRows, r.accountsErr
 }
 
