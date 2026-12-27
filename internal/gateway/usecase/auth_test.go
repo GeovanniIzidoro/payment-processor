@@ -22,6 +22,7 @@ type authRepositoryFake struct {
 	createdUsers         int
 	memberErr            error
 	invitationHash       []byte
+	invitationToken      string
 	invitationEmail      string
 	invitationExpiresAt  time.Time
 }
@@ -73,8 +74,18 @@ func (f *authRepositoryFake) AddWorkspaceMemberByEmail(_ context.Context, _, _, 
 	return nil
 }
 
-func (f *authRepositoryFake) CreateWorkspaceInvitation(_ context.Context, _, _, email, _ string, hash []byte, expiresAt time.Time) error {
+func (f *authRepositoryFake) CreateWorkspaceInvitation(_ context.Context, _, _, email, _, token string, hash []byte, expiresAt time.Time) error {
 	f.invitationEmail, f.invitationHash, f.invitationExpiresAt = email, hash, expiresAt
+	f.invitationToken = token
+	return nil
+}
+func (f *authRepositoryFake) ListWorkspaceInvitations(context.Context, string, time.Time) ([]domain.WorkspaceInvitation, error) {
+	return nil, nil
+}
+func (f *authRepositoryFake) CancelWorkspaceInvitation(context.Context, string, string, string, time.Time) error {
+	return nil
+}
+func (f *authRepositoryFake) QueueWorkspaceInvitationResend(context.Context, string, string, string, string, []byte, time.Time, time.Time) error {
 	return nil
 }
 
@@ -174,29 +185,43 @@ func TestWorkspaceInvitationForNewUserCanBeAcceptedAfterRegistration(t *testing.
 	if err != nil || !invited {
 		t.Fatalf("AddWorkspaceMemberByEmail() = invited %v, error %v", invited, err)
 	}
-	if mailer.invitationToken == "" || mailer.invitationRole != "viewer" {
-		t.Fatalf("invitation email data = token %q role %q", mailer.invitationToken, mailer.invitationRole)
+	if repository.invitationToken == "" {
+		t.Fatal("invitation token was not queued for delivery")
 	}
 	if repository.invitationEmail != "new.user@example.com" || !repository.invitationExpiresAt.Equal(now.Add(workspaceInvitationPeriod)) {
 		t.Fatalf("stored invitation = email %q expiry %v", repository.invitationEmail, repository.invitationExpiresAt)
 	}
 
-	if err := service.AcceptWorkspaceInvitation(context.Background(), "NEW.USER@example.com", mailer.invitationToken); err != nil {
+	if err := service.AcceptWorkspaceInvitation(context.Background(), "NEW.USER@example.com", repository.invitationToken); err != nil {
 		t.Fatalf("AcceptWorkspaceInvitation() error = %v", err)
 	}
-	if err := service.AcceptWorkspaceInvitation(context.Background(), "other@example.com", mailer.invitationToken); !errors.Is(err, domain.ErrInvalidWorkspaceInvitation) {
+	if err := service.AcceptWorkspaceInvitation(context.Background(), "other@example.com", repository.invitationToken); !errors.Is(err, domain.ErrInvalidWorkspaceInvitation) {
 		t.Fatalf("AcceptWorkspaceInvitation() for another email error = %v", err)
 	}
 }
 
-func TestWorkspaceInvitationDeliveryFailureIsReported(t *testing.T) {
+func TestWorkspaceInvitationIsQueuedEvenWhenMailerIsUnavailable(t *testing.T) {
 	repository := &authRepositoryFake{}
 	mailer := &authMailerFake{err: errors.New("SMTP down")}
 	service := NewAuthService(repository, mailer)
 
 	invited, err := service.AddWorkspaceMemberByEmail(context.Background(), "workspace-1", "owner-1", "new@example.com", "operator")
-	if !invited || !errors.Is(err, domain.ErrMailDelivery) {
+	if !invited || err != nil || repository.invitationToken == "" {
 		t.Fatalf("AddWorkspaceMemberByEmail() = invited %v, error %v", invited, err)
+	}
+}
+
+func TestWorkspaceInvitationRejectsExpiredToken(t *testing.T) {
+	repository := &authRepositoryFake{}
+	service := NewAuthService(repository, &authMailerFake{})
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	service.now = func() time.Time { return now }
+	if _, err := service.AddWorkspaceMemberByEmail(context.Background(), "workspace-1", "owner-1", "expired@example.com", "viewer"); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(workspaceInvitationPeriod + time.Second)
+	if err := service.AcceptWorkspaceInvitation(context.Background(), "expired@example.com", repository.invitationToken); !errors.Is(err, domain.ErrInvalidWorkspaceInvitation) {
+		t.Fatalf("expired invite acceptance error = %v", err)
 	}
 }
 

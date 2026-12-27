@@ -63,6 +63,15 @@ func (f *authServiceFake) AddWorkspaceMemberByEmail(context.Context, string, str
 func (f *authServiceFake) AcceptWorkspaceInvitation(context.Context, string, string) error {
 	return f.invitationErr
 }
+func (*authServiceFake) ListWorkspaceInvitations(context.Context, string) ([]domain.WorkspaceInvitation, error) {
+	return nil, nil
+}
+func (*authServiceFake) CancelWorkspaceInvitation(context.Context, string, string, string) error {
+	return nil
+}
+func (*authServiceFake) ResendWorkspaceInvitation(context.Context, string, string, string) error {
+	return nil
+}
 
 func (*authServiceFake) Logout(context.Context, string) error               { return nil }
 func (*authServiceFake) VerifyEmail(context.Context, string) error          { return nil }

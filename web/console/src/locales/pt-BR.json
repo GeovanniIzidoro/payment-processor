@@ -200,6 +200,12 @@
     "invitationAcceptedTitle": "Convite aceito",
     "invitationAccepted": "Agora entre e selecione o workspace para o qual recebeu o convite.",
     "invitationSent": "E-mail de convite enviado; ele expira em sete dias.",
+    "pendingInvitations": "Convites pendentes",
+    "invitationExpires": "Expira em {{date}}",
+    "resendInvitation": "Reenviar",
+    "cancelInvitation": "Cancelar",
+    "invitationResent": "E-mail de convite colocado na fila de envio.",
+    "invitationCancelled": "Convite cancelado.",
     "invitationFailed": "Não foi possível enviar o convite. Verifique as configurações de SMTP e tente novamente."
   },
   "page": {

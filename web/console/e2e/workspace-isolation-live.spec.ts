@@ -125,6 +125,30 @@ test('invites a new user by email and attaches the verified account to the works
       data: { email: inviteeEmail, role: 'viewer' },
     })
     expect(invitation.status()).toBe(202)
+    const pendingResponse = await owner.get(`${baseURL}/v1/auth/workspace/invitations`)
+    expect(pendingResponse.ok()).toBeTruthy()
+    const pendingBody = await pendingResponse.json() as { invitations: Array<{ id: string; email: string; status: string }> }
+    const pendingInvite = pendingBody.invitations.find((item) => item.email === inviteeEmail)
+    expect(pendingInvite?.status).toBe('pending')
+    const resendEmail = `invite-resend-${suffix}@example.test`
+    const resendCreate = await owner.post(`${baseURL}/v1/auth/workspace/members`, { data: { email: resendEmail, role: 'viewer' } })
+    expect(resendCreate.status()).toBe(202)
+    const resendList = await owner.get(`${baseURL}/v1/auth/workspace/invitations`)
+    const resendItems = (await resendList.json() as { invitations: Array<{ id: string; email: string }> }).invitations
+    const resendItem = resendItems.find((item) => item.email === resendEmail)
+    expect(resendItem).toBeTruthy()
+    const resent = await owner.post(`${baseURL}/v1/auth/workspace/invitations/${resendItem!.id}/resend`)
+    expect(resent.status()).toBe(202)
+
+    const cancelledEmail = `invite-cancel-${suffix}@example.test`
+    const cancelCreate = await owner.post(`${baseURL}/v1/auth/workspace/members`, { data: { email: cancelledEmail, role: 'viewer' } })
+    expect(cancelCreate.status()).toBe(202)
+    const cancelList = await owner.get(`${baseURL}/v1/auth/workspace/invitations`)
+    const cancelItems = (await cancelList.json() as { invitations: Array<{ id: string; email: string }> }).invitations
+    const cancelItem = cancelItems.find((item) => item.email === cancelledEmail)
+    expect(cancelItem).toBeTruthy()
+    const cancelled = await owner.delete(`${baseURL}/v1/auth/workspace/invitations/${cancelItem!.id}`)
+    expect(cancelled.status()).toBe(204)
 
     const registration = await invitee.post(`${baseURL}/v1/auth/register`, {
       data: { first_name: 'Invited', last_name: 'User', email: inviteeEmail, password },
@@ -166,6 +190,8 @@ test('invites a new user by email and attaches the verified account to the works
 
     const accepted = await invitee.post(`${baseURL}/v1/auth/workspace/invitations/accept`, { data: { email, token } })
     expect(accepted.status()).toBe(204)
+    const reused = await invitee.post(`${baseURL}/v1/auth/workspace/invitations/accept`, { data: { email, token } })
+    expect(reused.status()).toBe(400)
     const inviteeLogin = await invitee.post(`${baseURL}/v1/auth/login`, { data: { email: inviteeEmail, password } })
     expect(inviteeLogin.ok(), `invited user login returned ${inviteeLogin.status()}: ${await inviteeLogin.text()}`).toBeTruthy()
     const invitedSession = await inviteeLogin.json() as { user: { workspace_id: string; role: string } }

@@ -42,6 +42,15 @@ type WorkspaceMember struct {
 	CreatedAt time.Time
 }
 
+type WorkspaceInvitation struct {
+	ID        string    `json:"id"`
+	Email     string    `json:"email"`
+	Role      string    `json:"role"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
 type Credentials struct {
 	User         User
 	PasswordHash string

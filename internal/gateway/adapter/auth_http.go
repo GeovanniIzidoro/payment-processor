@@ -35,6 +35,9 @@ type authService interface {
 	SetWorkspaceMemberRole(context.Context, string, string, string, string) error
 	AddWorkspaceMemberByEmail(context.Context, string, string, string, string) (bool, error)
 	AcceptWorkspaceInvitation(context.Context, string, string) error
+	ListWorkspaceInvitations(context.Context, string) ([]domain.WorkspaceInvitation, error)
+	CancelWorkspaceInvitation(context.Context, string, string, string) error
+	ResendWorkspaceInvitation(context.Context, string, string, string) error
 	Logout(context.Context, string) error
 	VerifyEmail(context.Context, string) error
 	ResendVerification(context.Context, string) error
@@ -73,8 +76,47 @@ func (h *AuthHandler) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/auth/workspace/invitations/accept", h.rateLimited(h.acceptWorkspaceInvitation))
 	mux.Handle("GET /v1/auth/workspace/members", h.Require(h.requireRoles(http.HandlerFunc(h.listWorkspaceMembers), "owner", "admin")))
 	mux.Handle("POST /v1/auth/workspace/members", h.Require(h.requireRoles(http.HandlerFunc(h.addWorkspaceMember), "owner", "admin")))
+	mux.Handle("GET /v1/auth/workspace/invitations", h.Require(h.requireRoles(http.HandlerFunc(h.listWorkspaceInvitations), "owner", "admin")))
+	mux.Handle("DELETE /v1/auth/workspace/invitations/{id}", h.Require(h.requireRoles(http.HandlerFunc(h.cancelWorkspaceInvitation), "owner", "admin")))
+	mux.Handle("POST /v1/auth/workspace/invitations/{id}/resend", h.Require(h.requireRoles(http.HandlerFunc(h.resendWorkspaceInvitation), "owner", "admin")))
 	mux.Handle("PUT /v1/auth/workspace/members/{user_id}/role", h.Require(h.requireRoles(http.HandlerFunc(h.setWorkspaceMemberRole), "owner", "admin")))
 	return mux
+}
+
+func (h *AuthHandler) listWorkspaceInvitations(w http.ResponseWriter, r *http.Request) {
+	items, err := h.service.ListWorkspaceInvitations(r.Context(), authenticatedWorkspace(r.Context()))
+	if err != nil {
+		h.logger.Error("list workspace invitations", slog.String("error", err.Error()))
+		writeJSONError(w, 500, "workspace_invitation_list_failed")
+		return
+	}
+	writeAuthJSON(w, 200, map[string]any{"invitations": items})
+}
+func (h *AuthHandler) cancelWorkspaceInvitation(w http.ResponseWriter, r *http.Request) {
+	actor, _ := authenticatedUser(r.Context())
+	err := h.service.CancelWorkspaceInvitation(r.Context(), authenticatedWorkspace(r.Context()), actor.ID, r.PathValue("id"))
+	if errors.Is(err, domain.ErrInvalidWorkspaceInvitation) {
+		writeJSONError(w, 404, "workspace_invitation_not_found")
+		return
+	}
+	if err != nil {
+		writeJSONError(w, 500, "workspace_invitation_cancel_failed")
+		return
+	}
+	w.WriteHeader(204)
+}
+func (h *AuthHandler) resendWorkspaceInvitation(w http.ResponseWriter, r *http.Request) {
+	actor, _ := authenticatedUser(r.Context())
+	err := h.service.ResendWorkspaceInvitation(r.Context(), authenticatedWorkspace(r.Context()), actor.ID, r.PathValue("id"))
+	if errors.Is(err, domain.ErrInvalidWorkspaceInvitation) {
+		writeJSONError(w, 404, "workspace_invitation_not_found")
+		return
+	}
+	if err != nil {
+		writeJSONError(w, 500, "workspace_invitation_resend_failed")
+		return
+	}
+	w.WriteHeader(202)
 }
 
 func (h *AuthHandler) Require(next http.Handler) http.Handler {

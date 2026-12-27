@@ -8,6 +8,23 @@ export type WorkspaceMember = {
   role: WorkspaceRole
   created_at: string
 }
+export type WorkspaceInvitation = { id: string; email: string; role: WorkspaceRole; status: string; created_at: string; expires_at: string }
+
+export async function listWorkspaceInvitations(): Promise<WorkspaceInvitation[]> {
+  const response = await fetch('/v1/auth/workspace/invitations', { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await errorCode(response))
+  const body: unknown = await response.json()
+  if (!isRecord(body) || !Array.isArray(body.invitations)) throw new Error('invalid_response')
+  return body.invitations as WorkspaceInvitation[]
+}
+export async function cancelWorkspaceInvitation(id: string): Promise<void> {
+  const response = await fetch(`/v1/auth/workspace/invitations/${encodeURIComponent(id)}`, { method: 'DELETE', credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await errorCode(response))
+}
+export async function resendWorkspaceInvitation(id: string): Promise<void> {
+  const response = await fetch(`/v1/auth/workspace/invitations/${encodeURIComponent(id)}/resend`, { method: 'POST', credentials: 'same-origin' })
+  if (!response.ok) throw new Error(await errorCode(response))
+}
 
 export async function listWorkspaceMembers(): Promise<WorkspaceMember[]> {
   const response = await fetch('/v1/auth/workspace/members', { credentials: 'same-origin' })

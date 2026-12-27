@@ -31,7 +31,10 @@ type AuthRepository interface {
 	ListWorkspaceMembers(context.Context, string) ([]domain.WorkspaceMember, error)
 	SetWorkspaceMemberRole(context.Context, string, string, string, string) error
 	AddWorkspaceMemberByEmail(context.Context, string, string, string, string) error
-	CreateWorkspaceInvitation(context.Context, string, string, string, string, []byte, time.Time) error
+	CreateWorkspaceInvitation(context.Context, string, string, string, string, string, []byte, time.Time) error
+	ListWorkspaceInvitations(context.Context, string, time.Time) ([]domain.WorkspaceInvitation, error)
+	CancelWorkspaceInvitation(context.Context, string, string, string, time.Time) error
+	QueueWorkspaceInvitationResend(context.Context, string, string, string, string, []byte, time.Time, time.Time) error
 	AcceptWorkspaceInvitation(context.Context, string, []byte, time.Time) error
 	CreateSession(context.Context, string, []byte, time.Time) error
 	DeleteSession(context.Context, []byte) error
@@ -205,13 +208,26 @@ func (s *AuthService) AddWorkspaceMemberByEmail(ctx context.Context, workspaceID
 	if err != nil {
 		return false, fmt.Errorf("generate workspace invitation token: %w", err)
 	}
-	if err := s.repository.CreateWorkspaceInvitation(ctx, workspaceID, actorID, normalized, role, hashed, s.now().Add(workspaceInvitationPeriod)); err != nil {
+	if err := s.repository.CreateWorkspaceInvitation(ctx, workspaceID, actorID, normalized, role, token, hashed, s.now().Add(workspaceInvitationPeriod)); err != nil {
 		return false, fmt.Errorf("create workspace invitation: %w", err)
 	}
-	if err := s.mailer.SendWorkspaceInvitation(ctx, normalized, token, role); err != nil {
-		return true, fmt.Errorf("send workspace invitation: %w", errors.Join(domain.ErrMailDelivery, err))
-	}
 	return true, nil
+}
+
+func (s *AuthService) ListWorkspaceInvitations(ctx context.Context, workspaceID string) ([]domain.WorkspaceInvitation, error) {
+	return s.repository.ListWorkspaceInvitations(ctx, workspaceID, s.now())
+}
+
+func (s *AuthService) CancelWorkspaceInvitation(ctx context.Context, workspaceID, actorID, id string) error {
+	return s.repository.CancelWorkspaceInvitation(ctx, workspaceID, actorID, id, s.now())
+}
+
+func (s *AuthService) ResendWorkspaceInvitation(ctx context.Context, workspaceID, actorID, id string) error {
+	token, hash, err := newToken()
+	if err != nil {
+		return fmt.Errorf("generate invitation token: %w", err)
+	}
+	return s.repository.QueueWorkspaceInvitationResend(ctx, workspaceID, actorID, id, token, hash, s.now(), s.now().Add(workspaceInvitationPeriod))
 }
 
 func (s *AuthService) AcceptWorkspaceInvitation(ctx context.Context, email, token string) error {

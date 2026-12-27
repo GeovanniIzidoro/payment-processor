@@ -149,7 +149,9 @@ func run(logger *slog.Logger) error {
 		PublicURL:     config.String("AUTH_PUBLIC_URL", "http://localhost:3001"),
 		AllowInsecure: allowInsecureSMTP,
 	})
-	authService := usecase.NewAuthService(infra.NewAuthRepository(pool), authMailer).
+	authRepository := infra.NewAuthRepository(pool)
+	go runInvitationOutbox(ctx, logger, authRepository, authMailer)
+	authService := usecase.NewAuthService(authRepository, authMailer).
 		WithEmailVerification(requireEmailVerification)
 	authHandler := adapter.NewAuthHandler(authService, logger, secureCookie).WithAuthRateLimit(authRateLimit, time.Minute)
 	mux := http.NewServeMux()
@@ -185,6 +187,21 @@ func run(logger *slog.Logger) error {
 			return fmt.Errorf("shutdown gateway HTTP: %w", err)
 		}
 		return nil
+	}
+}
+
+func runInvitationOutbox(ctx context.Context, logger *slog.Logger, repository *infra.AuthRepository, mailer *infra.SMTPMailer) {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := repository.DeliverWorkspaceInvitationOutbox(ctx, mailer); err != nil {
+				logger.Error("deliver workspace invitation", slog.String("error", err.Error()))
+			}
+		}
 	}
 }
 

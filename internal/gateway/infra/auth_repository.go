@@ -250,23 +250,24 @@ func (r *AuthRepository) AddWorkspaceMemberByEmail(ctx context.Context, workspac
 	return r.SetWorkspaceMemberRole(ctx, workspaceID, actorID, userID, role)
 }
 
-func (r *AuthRepository) CreateWorkspaceInvitation(ctx context.Context, workspaceID, actorID, email, role string, tokenHash []byte, expiresAt time.Time) error {
+func (r *AuthRepository) CreateWorkspaceInvitation(ctx context.Context, workspaceID, actorID, email, role, token string, tokenHash []byte, expiresAt time.Time) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin workspace invitation: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `
-		UPDATE workspace_invitations SET accepted_at = now()
-		WHERE workspace_id = $1 AND lower(invited_email) = lower($2) AND accepted_at IS NULL
-	`, workspaceID, email); err != nil {
+	var inviteID string
+	if _, err := tx.Exec(ctx, `WITH replaced AS (UPDATE workspace_invitations SET status='cancelled',updated_at=now() WHERE workspace_id=$1 AND lower(invited_email)=lower($2) AND status='pending' RETURNING id,workspace_id,created_by) INSERT INTO workspace_invitation_audit(invitation_id,workspace_id,actor_user_id,event) SELECT id,workspace_id,created_by,'cancelled' FROM replaced`, workspaceID, email); err != nil {
 		return fmt.Errorf("replace pending workspace invitation: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `
+	if err := tx.QueryRow(ctx, `
 		INSERT INTO workspace_invitations (workspace_id, invited_email, role, token_hash, created_by, expires_at)
-		VALUES ($1, lower($2), $3, $4, $5, $6)
-	`, workspaceID, email, role, tokenHash, actorID, expiresAt); err != nil {
+		VALUES ($1, lower($2), $3, $4, $5, $6) RETURNING id::text
+	`, workspaceID, email, role, tokenHash, actorID, expiresAt).Scan(&inviteID); err != nil {
 		return fmt.Errorf("insert workspace invitation: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO auth_email_outbox(invitation_id,recipient,token,role) VALUES($1,$2,$3,$4)`, inviteID, email, token, role); err != nil {
+		return fmt.Errorf("queue invitation email: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit workspace invitation: %w", err)
@@ -284,7 +285,7 @@ func (r *AuthRepository) AcceptWorkspaceInvitation(ctx context.Context, email st
 	err = tx.QueryRow(ctx, `
 		SELECT workspace_id::text, invited_email, role, created_by::text
 		FROM workspace_invitations
-		WHERE token_hash = $1 AND accepted_at IS NULL AND expires_at > $2
+		WHERE token_hash = $1 AND status='pending' AND expires_at > $2
 		FOR UPDATE
 	`, tokenHash, now).Scan(&workspaceID, &invitedEmail, &role, &actorID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -325,13 +326,115 @@ func (r *AuthRepository) AcceptWorkspaceInvitation(ctx context.Context, email st
 			return fmt.Errorf("audit workspace invitation acceptance: %w", err)
 		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE workspace_invitations SET accepted_at = $2 WHERE token_hash = $1`, tokenHash, now); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE workspace_invitations SET accepted_at=$2,status='accepted',updated_at=$2 WHERE token_hash=$1`, tokenHash, now); err != nil {
 		return fmt.Errorf("mark workspace invitation accepted: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO workspace_invitation_audit(invitation_id,workspace_id,actor_user_id,event) SELECT id,workspace_id,$2,'accepted' FROM workspace_invitations WHERE token_hash=$1`, tokenHash, userID); err != nil {
+		return fmt.Errorf("audit accepted invitation: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit workspace invitation acceptance: %w", err)
 	}
 	return nil
+}
+
+func (r *AuthRepository) ListWorkspaceInvitations(ctx context.Context, workspaceID string, now time.Time) ([]domain.WorkspaceInvitation, error) {
+	if _, err := r.pool.Exec(ctx, `WITH expired AS (UPDATE workspace_invitations SET status='expired',updated_at=$2 WHERE workspace_id=$1 AND status='pending' AND expires_at<=$2 RETURNING id,workspace_id,created_by) INSERT INTO workspace_invitation_audit(invitation_id,workspace_id,actor_user_id,event) SELECT id,workspace_id,created_by,'expired' FROM expired`, workspaceID, now); err != nil {
+		return nil, err
+	}
+	rows, err := r.pool.Query(ctx, `SELECT id::text,invited_email,role,status,created_at,expires_at FROM workspace_invitations WHERE workspace_id=$1 AND status='pending' ORDER BY created_at DESC`, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]domain.WorkspaceInvitation, 0)
+	for rows.Next() {
+		var item domain.WorkspaceInvitation
+		if err := rows.Scan(&item.ID, &item.Email, &item.Role, &item.Status, &item.CreatedAt, &item.ExpiresAt); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func (r *AuthRepository) CancelWorkspaceInvitation(ctx context.Context, workspaceID, actorID, id string, now time.Time) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var email string
+	err = tx.QueryRow(ctx, `UPDATE workspace_invitations SET status='cancelled',updated_at=$3 WHERE id=$1 AND workspace_id=$2 AND status='pending' AND expires_at>$3 RETURNING invited_email`, id, workspaceID, now).Scan(&email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrInvalidWorkspaceInvitation
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO workspace_invitation_audit(invitation_id,workspace_id,actor_user_id,event) VALUES($1,$2,$3,'cancelled')`, id, workspaceID, actorID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (r *AuthRepository) QueueWorkspaceInvitationResend(ctx context.Context, workspaceID, actorID, id, token string, hash []byte, now, expires time.Time) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var email, role string
+	err = tx.QueryRow(ctx, `UPDATE workspace_invitations SET token_hash=$3,expires_at=$4,updated_at=$5,delivered_at=NULL WHERE id=$1 AND workspace_id=$2 AND status='pending' AND expires_at>$5 RETURNING invited_email,role`, id, workspaceID, hash, expires, now).Scan(&email, &role)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrInvalidWorkspaceInvitation
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO auth_email_outbox(invitation_id,recipient,token,role) VALUES($1,$2,$3,$4)`, id, email, token, role); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO workspace_invitation_audit(invitation_id,workspace_id,actor_user_id,event) VALUES($1,$2,$3,'resent')`, id, workspaceID, actorID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (r *AuthRepository) DeliverWorkspaceInvitationOutbox(ctx context.Context, mailer *SMTPMailer) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var id int64
+	var invitationID, email, token, role string
+	err = tx.QueryRow(ctx, `SELECT id,invitation_id::text,recipient,token,role FROM auth_email_outbox WHERE sent_at IS NULL AND available_at<=now() AND (claimed_at IS NULL OR claimed_at<now()-interval '2 minutes') ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1`).Scan(&id, &invitationID, &email, &token, &role)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `UPDATE auth_email_outbox SET claimed_at=now(),attempts=attempts+1 WHERE id=$1`, id); err != nil {
+		return err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return err
+	}
+	if err = mailer.SendWorkspaceInvitation(ctx, email, token, role); err != nil {
+		_, _ = r.pool.Exec(ctx, `UPDATE auth_email_outbox SET claimed_at=NULL,available_at=now()+LEAST(interval '1 hour',interval '5 seconds'*power(2,LEAST(attempts,9))),last_error=$2 WHERE id=$1`, id, err.Error())
+		return err
+	}
+	if _, err = r.pool.Exec(ctx, `UPDATE auth_email_outbox SET sent_at=now(),claimed_at=NULL,token='' WHERE id=$1`, id); err != nil {
+		return err
+	}
+	_, err = r.pool.Exec(ctx, `UPDATE workspace_invitations SET delivered_at=now(),updated_at=now() WHERE id=$1`, invitationID)
+	if err != nil {
+		return err
+	}
+	_, err = r.pool.Exec(ctx, `INSERT INTO workspace_invitation_audit(invitation_id,workspace_id,actor_user_id,event) SELECT id,workspace_id,created_by,'sent' FROM workspace_invitations WHERE id=$1`, invitationID)
+	return err
 }
 
 func (r *AuthRepository) CreateSession(ctx context.Context, userID string, tokenHash []byte, expiresAt time.Time) error {

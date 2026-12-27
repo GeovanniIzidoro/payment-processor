@@ -200,6 +200,12 @@
     "invitationAcceptedTitle": "Invitation accepted",
     "invitationAccepted": "You can now sign in and switch to the invited workspace.",
     "invitationSent": "Invitation email sent; it expires in seven days.",
+    "pendingInvitations": "Pending invitations",
+    "invitationExpires": "Expires {{date}}",
+    "resendInvitation": "Resend",
+    "cancelInvitation": "Cancel",
+    "invitationResent": "Invitation email queued for delivery.",
+    "invitationCancelled": "Invitation cancelled.",
     "invitationFailed": "The invitation could not be emailed. Check SMTP settings and try again."
   },
   "page": {
