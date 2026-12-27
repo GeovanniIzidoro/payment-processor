@@ -20,6 +20,8 @@ type authServiceFake struct {
 	loginErr         error
 	currentUserErr   error
 	resetPasswordErr error
+	workspaceInvited bool
+	invitationErr    error
 }
 
 func (f *authServiceFake) Register(context.Context, usecase.RegisterInput) (domain.User, error) {
@@ -54,8 +56,12 @@ func (f *authServiceFake) ListWorkspaceMembers(context.Context, string) ([]domai
 func (f *authServiceFake) SetWorkspaceMemberRole(context.Context, string, string, string, string) error {
 	return nil
 }
-func (f *authServiceFake) AddWorkspaceMemberByEmail(context.Context, string, string, string, string) error {
-	return nil
+func (f *authServiceFake) AddWorkspaceMemberByEmail(context.Context, string, string, string, string) (bool, error) {
+	return f.workspaceInvited, nil
+}
+
+func (f *authServiceFake) AcceptWorkspaceInvitation(context.Context, string, string) error {
+	return f.invitationErr
 }
 
 func (*authServiceFake) Logout(context.Context, string) error               { return nil }
@@ -242,6 +248,32 @@ func TestAuthRateLimitReturnsStableError(t *testing.T) {
 	}
 }
 
+func TestWorkspaceInvitationAcceptEndpoint(t *testing.T) {
+	tests := []struct {
+		name    string
+		service *authServiceFake
+		body    string
+		status  int
+		code    string
+	}{
+		{name: "accepted", service: &authServiceFake{}, body: `{"email":"new@example.com","token":"valid-token"}`, status: http.StatusNoContent},
+		{name: "not verified", service: &authServiceFake{invitationErr: domain.ErrWorkspaceInviteeNotReady}, body: `{"email":"new@example.com","token":"valid-token"}`, status: http.StatusConflict, code: "workspace_invitee_must_verify_email"},
+		{name: "invalid token", service: &authServiceFake{invitationErr: domain.ErrInvalidWorkspaceInvitation}, body: `{"email":"new@example.com","token":"bad-token"}`, status: http.StatusBadRequest, code: "invalid_workspace_invitation"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			handler := NewAuthHandler(tt.service, slog.New(slog.NewTextHandler(new(strings.Builder), nil)), false)
+			request := httptest.NewRequest(http.MethodPost, "/v1/auth/workspace/invitations/accept", strings.NewReader(tt.body))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			handler.Routes().ServeHTTP(response, request)
+			if response.Code != tt.status || (tt.code != "" && !strings.Contains(response.Body.String(), `"error":"`+tt.code+`"`)) {
+				t.Fatalf("response = %d %s", response.Code, response.Body.String())
+			}
+		})
+	}
+}
+
 func TestRemoteClientIPOnlyTrustsForwardedHeaderFromPrivateProxy(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -262,6 +294,24 @@ func TestRemoteClientIPOnlyTrustsForwardedHeaderFromPrivateProxy(t *testing.T) {
 				t.Fatalf("remoteClientIP() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestWorkspaceMemberEndpointSendsInvitationForUnregisteredEmail(t *testing.T) {
+	service := &authServiceFake{
+		user:             domain.User{ID: "owner-1", WorkspaceID: "workspace-1", Role: "owner"},
+		workspaceInvited: true,
+	}
+	handler := NewAuthHandler(service, slog.New(slog.NewTextHandler(new(strings.Builder), nil)), false)
+	request := httptest.NewRequest(http.MethodPost, "/v1/auth/workspace/members", strings.NewReader(`{"email":"new@example.com","role":"viewer"}`))
+	request.Header.Set("Content-Type", "application/json")
+	request.AddCookie(&http.Cookie{Name: sessionCookieName, Value: "session-token"})
+	response := httptest.NewRecorder()
+
+	handler.Routes().ServeHTTP(response, request)
+
+	if response.Code != http.StatusAccepted || !strings.Contains(response.Body.String(), `"message":"workspace_invitation_sent"`) {
+		t.Fatalf("response = %d %s", response.Code, response.Body.String())
 	}
 }
 

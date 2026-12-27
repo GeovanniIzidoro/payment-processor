@@ -38,6 +38,7 @@ import { AccountModal } from './auth/AccountModal'
 import { AuthProvider } from './auth/AuthContext'
 import { useAuth } from './auth/context'
 import { AuthScreen } from './auth/AuthScreen'
+import { WorkspaceInvitationPage } from './auth/WorkspaceInvitationPage'
 import { ConsoleSidebar } from './layout/ConsoleSidebar'
 import type { ConsoleSection } from './layout/ConsoleSidebar'
 import { ConsolePageHeading } from './layout/ConsolePageHeading'
@@ -101,9 +102,11 @@ function AuthGate() {
   const { t } = useTranslation()
   const { user, loading } = useAuth()
   const authActionRoute = window.location.pathname === '/verify-email' || window.location.pathname === '/reset-password'
+  const invitationRoute = window.location.pathname === '/accept-invitation'
   if (loading) {
     return <main className="auth-loading" role="status"><span className="button-spinner" />{t('auth.loading')}</main>
   }
+  if (invitationRoute) return <WorkspaceInvitationPage />
   return user && !authActionRoute ? <PaymentConsoleApp /> : <AuthScreen />
 }
 

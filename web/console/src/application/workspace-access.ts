@@ -17,12 +17,23 @@ export async function listWorkspaceMembers(): Promise<WorkspaceMember[]> {
   return body.members as WorkspaceMember[]
 }
 
-export async function addWorkspaceMember(email: string, role: Exclude<WorkspaceRole, 'owner'>): Promise<void> {
+export async function addWorkspaceMember(email: string, role: Exclude<WorkspaceRole, 'owner'>): Promise<'added' | 'invited'> {
   const response = await fetch('/v1/auth/workspace/members', {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, role }),
+  })
+  if (!response.ok) throw new Error(await errorCode(response))
+  return response.status === 202 ? 'invited' : 'added'
+}
+
+export async function acceptWorkspaceInvitation(email: string, token: string): Promise<void> {
+  const response = await fetch('/v1/auth/workspace/invitations/accept', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, token }),
   })
   if (!response.ok) throw new Error(await errorCode(response))
 }

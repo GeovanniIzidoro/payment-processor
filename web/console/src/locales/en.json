@@ -128,16 +128,16 @@
       "password_reset_complete": "Password updated. Sign in with your new password."
     },
     "demo": {
-    "eyebrow": "GUIDED DEMO",
-    "title": "Show the payment journey",
-    "description": "Run three synthetic scenarios, then review the decision and open its distributed trace.",
-    "approved": "Create an approved payment with the clean test card.",
-    "denied": "Create a declined payment with the blocked test card.",
-    "review": "Create a manual review case and record a human decision.",
-    "trace": "Open a payment detail and follow its trace in Jaeger.",
-    "openQueue": "Open review queue"
-  },
-  "errors": {
+      "eyebrow": "GUIDED DEMO",
+      "title": "Show the payment journey",
+      "description": "Run three synthetic scenarios, then review the decision and open its distributed trace.",
+      "approved": "Create an approved payment with the clean test card.",
+      "denied": "Create a declined payment with the blocked test card.",
+      "review": "Create a manual review case and record a human decision.",
+      "trace": "Open a payment detail and follow its trace in Jaeger.",
+      "openQueue": "Open review queue"
+    },
+    "errors": {
       "account_registration_failed": "We could not create the account. Please try again.",
       "authentication_required": "Sign in again to continue.",
       "authentication_unavailable": "We could not validate your session right now.",
@@ -158,7 +158,10 @@
       "rate_limit_exceeded": "Too many attempts. Wait a moment and try again.",
       "request_failed": "The request could not be completed.",
       "session_expired": "Your session expired. Sign in again.",
-      "weak_password": "Use a password with at least 12 characters."
+      "weak_password": "Use a password with at least 12 characters.",
+      "invalid_workspace_invitation": "This invitation link is invalid or has expired.",
+      "workspace_invitee_must_verify_email": "Create an account with this email and verify it before accepting the invitation.",
+      "workspace_invitation_accept_failed": "The invitation could not be accepted. Try again."
     }
   },
   "account": {
@@ -179,7 +182,7 @@
     },
     "manageAccess": "Manage access",
     "accessTitle": "Workspace access",
-    "accessDescription": "Add a registered account or change a member's access level.",
+    "accessDescription": "Add a registered account, invite someone by email, or change a member's access level.",
     "memberEmail": "User email",
     "addMember": "Add member",
     "accessSaved": "Access updated.",
@@ -189,7 +192,15 @@
     "signOut": "Sign out",
     "confirmSignOut": "Are you sure you want to end your session?",
     "cancel": "Stay signed in",
-    "confirmSignOutButton": "Yes, sign out"
+    "confirmSignOutButton": "Yes, sign out",
+    "invitationEyebrow": "WORKSPACE INVITATION",
+    "invitationTitle": "Join a workspace",
+    "invitationDescription": "Use the email address that received this invitation. If you are new to Flowstate, create and verify your account first, then reopen this link.",
+    "acceptInvitation": "Accept invitation",
+    "invitationAcceptedTitle": "Invitation accepted",
+    "invitationAccepted": "You can now sign in and switch to the invited workspace.",
+    "invitationSent": "Invitation email sent; it expires in seven days.",
+    "invitationFailed": "The invitation could not be emailed. Check SMTP settings and try again."
   },
   "page": {
     "greetingMorning": "Good morning, {{name}}",

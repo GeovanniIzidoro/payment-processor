@@ -1,22 +1,28 @@
-import { expect, test } from '@playwright/test'
+import { expect, request as playwrightRequest, test } from '@playwright/test'
 
 const password = 'E2E-only-password-2026'
 
 test('isolates real API, browser session, review stream and details between two users', async ({ browser, baseURL }) => {
   test.skip(process.env.E2E_LIVE_API !== '1', 'requires the disposable full Docker Compose stack')
   const suffix = `${Date.now()}-${Math.random().toString(16).slice(2)}`
+  const clientSubnet = Math.floor(Math.random() * 200) + 20
   const users = [
     { first_name: 'Customer', last_name: 'A', email: `e2e-a-${suffix}@example.test` },
     { first_name: 'Customer', last_name: 'B', email: `e2e-b-${suffix}@example.test` },
   ]
-  const contexts = await Promise.all(users.map(() => browser.newContext({ baseURL })))
+  const contexts = await Promise.all(users.map((_, index) => browser.newContext({
+    baseURL,
+    // Give each E2E identity its own trusted local client IP, matching real users
+    // while keeping the production authentication limit enabled.
+    extraHTTPHeaders: { 'X-Real-IP': `10.241.${clientSubnet}.${index + 10}` },
+  })))
   try {
     const sessions = [] as Array<{ workspaceId: string; context: (typeof contexts)[number] }>
     for (const [index, context] of contexts.entries()) {
       const response = await context.request.post('/v1/auth/register', { data: { ...users[index], password } })
       expect(response.status()).toBe(201)
       const login = await context.request.post('/v1/auth/login', { data: { email: users[index].email, password } })
-      expect(login.ok()).toBeTruthy()
+      expect(login.ok(), `login for customer ${index} returned ${login.status()}: ${await login.text()}`).toBeTruthy()
       const body = await login.json() as { user: { workspace_id: string } }
       sessions.push({ workspaceId: body.user.workspace_id, context })
     }
@@ -81,12 +87,102 @@ test('isolates real API, browser session, review stream and details between two 
     const page = await customerB.context.newPage()
     await page.goto('/')
     await expect(page.getByText(payment.payment_id.slice(0, 8), { exact: false })).toHaveCount(0)
-    await customerB.context.request.post('/v1/auth/logout')
-    await customerB.context.request.post('/v1/auth/login', { data: { email: users[0].email, password } })
+    const logout = await customerB.context.request.post('/v1/auth/logout')
+    expect(logout.status()).toBe(204)
     await page.reload()
-    await expect(page.getByText(payment.payment_id.slice(0, 8), { exact: false })).toBeVisible()
+    await page.getByRole('textbox', { name: /e-mail/i }).fill(users[0].email)
+    await page.getByRole('textbox', { name: 'Senha', exact: true }).fill(password)
+    await page.getByRole('button', { name: /entrar/i }).click()
+    await expect(page.getByRole('textbox', { name: 'Senha', exact: true })).toHaveCount(0)
+    await page.getByRole('button', { name: /pagamentos/i }).click()
+    await expect(page.getByText(payment.payment_id.slice(0, 8), { exact: false }).first()).toBeVisible()
     await page.close()
   } finally {
     await Promise.all(contexts.map((context) => context.close()))
+  }
+})
+
+test('invites a new user by email and attaches the verified account to the workspace', async ({ baseURL }) => {
+  test.skip(process.env.E2E_LIVE_API !== '1', 'requires the disposable full Docker Compose stack')
+  const suffix = `${Date.now()}-${Math.random().toString(16).slice(2)}`
+  const clientSubnet = Math.floor(Math.random() * 200) + 20
+  const ownerEmail = `invite-owner-${suffix}@example.test`
+  const inviteeEmail = `invite-new-${suffix}@example.test`
+  const owner = await playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { 'X-Real-IP': `10.242.${clientSubnet}.10` } })
+  const invitee = await playwrightRequest.newContext({ baseURL, extraHTTPHeaders: { 'X-Real-IP': `10.242.${clientSubnet}.11` } })
+  const api = await playwrightRequest.newContext({ baseURL })
+  const mailpit = process.env.E2E_MAILPIT_URL || 'http://127.0.0.1:8025'
+  try {
+    const ownerRegistration = await owner.post(`${baseURL}/v1/auth/register`, {
+      data: { first_name: 'Invite', last_name: 'Owner', email: ownerEmail, password },
+    })
+    expect(ownerRegistration.status()).toBe(201)
+    const ownerLogin = await owner.post(`${baseURL}/v1/auth/login`, { data: { email: ownerEmail, password } })
+    expect(ownerLogin.ok()).toBeTruthy()
+    const ownerBody = await ownerLogin.json() as { user: { workspace_id: string } }
+
+    const invitation = await owner.post(`${baseURL}/v1/auth/workspace/members`, {
+      data: { email: inviteeEmail, role: 'viewer' },
+    })
+    expect(invitation.status()).toBe(202)
+
+    const registration = await invitee.post(`${baseURL}/v1/auth/register`, {
+      data: { first_name: 'Invited', last_name: 'User', email: inviteeEmail, password },
+    })
+    expect(registration.status()).toBe(201)
+
+    let invitationURL: URL | undefined
+    let verificationURL: URL | undefined
+    for (let attempt = 0; attempt < 30 && !invitationURL; attempt++) {
+      const messagesResponse = await api.get(`${mailpit}/api/v1/messages?limit=50`)
+      expect(messagesResponse.ok()).toBeTruthy()
+      const messages = await messagesResponse.json() as { messages?: Array<{ ID?: string; id?: string; To?: Array<{ Address?: string; address?: string }> }> }
+      const matchingMessages = (messages.messages || []).filter((item) => (item.To || []).some((to) => (to.Address || to.address || '').toLowerCase() === inviteeEmail))
+      for (const message of matchingMessages) {
+        const messageId = message.ID || message.id
+        if (!messageId) continue
+        const detailResponse = await api.get(`${mailpit}/api/v1/message/${encodeURIComponent(messageId)}`)
+        expect(detailResponse.ok()).toBeTruthy()
+        const detail = await detailResponse.json() as { Text?: string; text?: string; HTML?: string; html?: string }
+        const messageBody = detail.Text || detail.text || detail.HTML || detail.html || ''
+        const link = messageBody.replaceAll('&amp;', '&').match(/https?:[^\s"<>\\]*accept-invitation[^\s"<>\\]*/i)?.[0]
+        const verificationLink = messageBody.replaceAll('&amp;', '&').match(/https?:[^\s"<>\\]*verify-email[^\s"<>\\]*/i)?.[0]
+        if (link) invitationURL = new URL(link)
+        if (verificationLink) verificationURL = new URL(verificationLink)
+      }
+      if (!invitationURL) await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+    expect(invitationURL, 'Mailpit should contain the workspace invitation link').toBeTruthy()
+    const token = invitationURL!.searchParams.get('token') || ''
+    const email = invitationURL!.searchParams.get('email') || ''
+    expect(token.length).toBeGreaterThan(30)
+    expect(email).toBe(inviteeEmail)
+    if (verificationURL) {
+      const verified = await invitee.post(`${baseURL}/v1/auth/email-verification/verify`, {
+        data: { token: verificationURL.searchParams.get('token') || '' },
+      })
+      expect(verified.status()).toBe(204)
+    }
+
+    const accepted = await invitee.post(`${baseURL}/v1/auth/workspace/invitations/accept`, { data: { email, token } })
+    expect(accepted.status()).toBe(204)
+    const inviteeLogin = await invitee.post(`${baseURL}/v1/auth/login`, { data: { email: inviteeEmail, password } })
+    expect(inviteeLogin.ok(), `invited user login returned ${inviteeLogin.status()}: ${await inviteeLogin.text()}`).toBeTruthy()
+    const invitedSession = await inviteeLogin.json() as { user: { workspace_id: string; role: string } }
+    expect(invitedSession.user.workspace_id).toBe(ownerBody.user.workspace_id)
+    expect(invitedSession.user.role).toBe('viewer')
+    const workspaceRead = await invitee.get(`${baseURL}/v1/accounts?limit=1`, {
+      headers: { 'X-Workspace-ID': ownerBody.user.workspace_id },
+    })
+    expect(workspaceRead.status()).toBe(200)
+    const deniedWrite = await invitee.post(`${baseURL}/v1/accounts`, {
+      headers: { 'X-Workspace-ID': ownerBody.user.workspace_id },
+      data: { owner_name: 'Should not be created', currency: 'BRL' },
+    })
+    expect(deniedWrite.status()).toBe(403)
+  } finally {
+    await owner.dispose()
+    await invitee.dispose()
+    await api.dispose()
   }
 })

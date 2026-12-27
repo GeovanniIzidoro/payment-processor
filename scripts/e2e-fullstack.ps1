@@ -43,13 +43,17 @@ services:
 Set-Content -LiteralPath $override -Value $compose -Encoding utf8
 $oldProxy = $env:E2E_GATEWAY_PROXY
 $oldLive = $env:E2E_LIVE_API
+$oldMailpitURL = $env:E2E_MAILPIT_URL
 $oldVerification = $env:AUTH_REQUIRE_EMAIL_VERIFICATION
+$oldAuthRateLimit = $env:AUTH_RATE_LIMIT_PER_MINUTE
 $oldSMTPHost = $env:AUTH_SMTP_HOST
 $oldSMTPPort = $env:AUTH_SMTP_PORT
 $oldSMTPInsecure = $env:AUTH_SMTP_ALLOW_INSECURE
 $env:E2E_GATEWAY_PROXY = "http://127.0.0.1:$($ports.gateway)"
 $env:E2E_LIVE_API = '1'
+$env:E2E_MAILPIT_URL = "http://127.0.0.1:$($ports.mailpit)"
 $env:AUTH_REQUIRE_EMAIL_VERIFICATION = 'false'
+$env:AUTH_RATE_LIMIT_PER_MINUTE = '100'
 $env:AUTH_SMTP_HOST = 'mailpit'
 $env:AUTH_SMTP_PORT = '1025'
 $env:AUTH_SMTP_ALLOW_INSECURE = 'true'
@@ -132,7 +136,9 @@ export default defineConfig({
   if (Test-Path -LiteralPath $testRoot) { Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue }
   $env:E2E_GATEWAY_PROXY = $oldProxy
   $env:E2E_LIVE_API = $oldLive
+  $env:E2E_MAILPIT_URL = $oldMailpitURL
   $env:AUTH_REQUIRE_EMAIL_VERIFICATION = $oldVerification
+  $env:AUTH_RATE_LIMIT_PER_MINUTE = $oldAuthRateLimit
   $env:AUTH_SMTP_HOST = $oldSMTPHost
   $env:AUTH_SMTP_PORT = $oldSMTPPort
   $env:AUTH_SMTP_ALLOW_INSECURE = $oldSMTPInsecure

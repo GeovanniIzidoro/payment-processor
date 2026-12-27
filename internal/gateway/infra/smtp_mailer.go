@@ -53,6 +53,24 @@ func (m *SMTPMailer) SendPasswordReset(ctx context.Context, recipient, token str
 	return m.send(ctx, recipient, "Redefinição de senha — Flowstate", body)
 }
 
+func (m *SMTPMailer) SendWorkspaceInvitation(ctx context.Context, recipient, token, role string) error {
+	link, err := m.actionURL("/accept-invitation", token)
+	if err != nil {
+		return err
+	}
+	parsed, err := url.Parse(link)
+	if err != nil {
+		return fmt.Errorf("build workspace invitation link: %w", err)
+	}
+	query := parsed.Query()
+	query.Set("email", recipient)
+	parsed.RawQuery = query.Encode()
+	body := "Voce recebeu um convite para participar de um workspace Flowstate com o papel " + role + ".\r\n\r\n" +
+		"Se ainda nao possui uma conta, crie uma conta com este mesmo e-mail e confirme o endereco. Depois, abra este link novamente para aceitar o convite:\r\n\r\n" +
+		parsed.String() + "\r\n\r\nEste convite expira em 7 dias.\r\n"
+	return m.send(ctx, recipient, "Convite para workspace Flowstate", body)
+}
+
 func (m *SMTPMailer) actionURL(path, token string) (string, error) {
 	if m.config.PublicURL == "" {
 		return "", errSMTPNotConfigured

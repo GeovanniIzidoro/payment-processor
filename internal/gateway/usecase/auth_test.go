@@ -20,6 +20,10 @@ type authRepositoryFake struct {
 	passwordResetExpires time.Time
 	deletedUnverified    bool
 	createdUsers         int
+	memberErr            error
+	invitationHash       []byte
+	invitationEmail      string
+	invitationExpiresAt  time.Time
 }
 
 func (f *authRepositoryFake) CreateUser(_ context.Context, firstName, lastName, email, passwordHash string) (domain.User, error) {
@@ -59,7 +63,25 @@ func (f *authRepositoryFake) ListWorkspaceMembers(context.Context, string) ([]do
 func (f *authRepositoryFake) SetWorkspaceMemberRole(context.Context, string, string, string, string) error {
 	return nil
 }
-func (f *authRepositoryFake) AddWorkspaceMemberByEmail(context.Context, string, string, string, string) error {
+func (f *authRepositoryFake) AddWorkspaceMemberByEmail(_ context.Context, _, _, email, _ string) error {
+	if f.memberErr != nil {
+		return f.memberErr
+	}
+	if email != f.credentials.User.Email {
+		return domain.ErrUserNotFound
+	}
+	return nil
+}
+
+func (f *authRepositoryFake) CreateWorkspaceInvitation(_ context.Context, _, _, email, _ string, hash []byte, expiresAt time.Time) error {
+	f.invitationEmail, f.invitationHash, f.invitationExpiresAt = email, hash, expiresAt
+	return nil
+}
+
+func (f *authRepositoryFake) AcceptWorkspaceInvitation(_ context.Context, email string, hash []byte, now time.Time) error {
+	if email != f.invitationEmail || !bytes.Equal(hash, f.invitationHash) || !now.Before(f.invitationExpiresAt) {
+		return domain.ErrInvalidWorkspaceInvitation
+	}
 	return nil
 }
 
@@ -121,6 +143,8 @@ func (f *authRepositoryFake) ResetPassword(_ context.Context, tokenHash []byte, 
 type authMailerFake struct {
 	verificationToken string
 	resetToken        string
+	invitationToken   string
+	invitationRole    string
 	err               error
 }
 
@@ -132,6 +156,48 @@ func (f *authMailerFake) SendVerification(_ context.Context, _, token string) er
 func (f *authMailerFake) SendPasswordReset(_ context.Context, _, token string) error {
 	f.resetToken = token
 	return f.err
+}
+
+func (f *authMailerFake) SendWorkspaceInvitation(_ context.Context, _, token, role string) error {
+	f.invitationToken, f.invitationRole = token, role
+	return f.err
+}
+
+func TestWorkspaceInvitationForNewUserCanBeAcceptedAfterRegistration(t *testing.T) {
+	repository := &authRepositoryFake{}
+	mailer := &authMailerFake{}
+	service := NewAuthService(repository, mailer)
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	service.now = func() time.Time { return now }
+
+	invited, err := service.AddWorkspaceMemberByEmail(context.Background(), "workspace-1", "owner-1", "New.User@example.com", "viewer")
+	if err != nil || !invited {
+		t.Fatalf("AddWorkspaceMemberByEmail() = invited %v, error %v", invited, err)
+	}
+	if mailer.invitationToken == "" || mailer.invitationRole != "viewer" {
+		t.Fatalf("invitation email data = token %q role %q", mailer.invitationToken, mailer.invitationRole)
+	}
+	if repository.invitationEmail != "new.user@example.com" || !repository.invitationExpiresAt.Equal(now.Add(workspaceInvitationPeriod)) {
+		t.Fatalf("stored invitation = email %q expiry %v", repository.invitationEmail, repository.invitationExpiresAt)
+	}
+
+	if err := service.AcceptWorkspaceInvitation(context.Background(), "NEW.USER@example.com", mailer.invitationToken); err != nil {
+		t.Fatalf("AcceptWorkspaceInvitation() error = %v", err)
+	}
+	if err := service.AcceptWorkspaceInvitation(context.Background(), "other@example.com", mailer.invitationToken); !errors.Is(err, domain.ErrInvalidWorkspaceInvitation) {
+		t.Fatalf("AcceptWorkspaceInvitation() for another email error = %v", err)
+	}
+}
+
+func TestWorkspaceInvitationDeliveryFailureIsReported(t *testing.T) {
+	repository := &authRepositoryFake{}
+	mailer := &authMailerFake{err: errors.New("SMTP down")}
+	service := NewAuthService(repository, mailer)
+
+	invited, err := service.AddWorkspaceMemberByEmail(context.Background(), "workspace-1", "owner-1", "new@example.com", "operator")
+	if !invited || !errors.Is(err, domain.ErrMailDelivery) {
+		t.Fatalf("AddWorkspaceMemberByEmail() = invited %v, error %v", invited, err)
+	}
 }
 
 func TestRegisterAndVerifyEmail(t *testing.T) {

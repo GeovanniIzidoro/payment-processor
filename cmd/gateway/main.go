@@ -81,6 +81,10 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("invalid AUTH_REQUIRE_EMAIL_VERIFICATION: %w", err)
 	}
+	authRateLimit, err := strconv.Atoi(config.String("AUTH_RATE_LIMIT_PER_MINUTE", "10"))
+	if err != nil || authRateLimit < 1 {
+		return fmt.Errorf("invalid AUTH_RATE_LIMIT_PER_MINUTE")
+	}
 
 	if err := platformpostgres.Retry(ctx, 30*time.Second, time.Second, func() error {
 		return platformpostgres.Migrate(ctx, dsn)
@@ -147,7 +151,7 @@ func run(logger *slog.Logger) error {
 	})
 	authService := usecase.NewAuthService(infra.NewAuthRepository(pool), authMailer).
 		WithEmailVerification(requireEmailVerification)
-	authHandler := adapter.NewAuthHandler(authService, logger, secureCookie)
+	authHandler := adapter.NewAuthHandler(authService, logger, secureCookie).WithAuthRateLimit(authRateLimit, time.Minute)
 	mux := http.NewServeMux()
 	mux.Handle("/v1/auth/", authHandler.Routes())
 	mux.Handle("/v1/", authHandler.Require(apiHandler))

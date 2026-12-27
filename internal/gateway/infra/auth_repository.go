@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/huncoding/payment-processor-course/internal/gateway/domain"
@@ -62,6 +63,9 @@ func (r *AuthRepository) CreateUser(ctx context.Context, firstName, lastName, em
 	`, user.WorkspaceID, user.ID); err != nil {
 		return domain.User{}, fmt.Errorf("add workspace owner: %w", err)
 	}
+	if _, err := tx.Exec(ctx, `UPDATE gateway_users SET active_workspace_id = $2 WHERE id = $1`, user.ID, user.WorkspaceID); err != nil {
+		return domain.User{}, fmt.Errorf("select initial workspace: %w", err)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return domain.User{}, fmt.Errorf("commit user registration: %w", err)
 	}
@@ -77,12 +81,12 @@ func (r *AuthRepository) CredentialsByEmail(ctx context.Context, email string) (
 		                 FROM workspace_memberships wm
 		                 JOIN workspaces w ON w.id = wm.workspace_id
 		                 WHERE wm.user_id = u.id
-	                 ORDER BY CASE wm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'operator' THEN 2 ELSE 3 END, w.created_at, w.id LIMIT 1), ''),
+	                 ORDER BY CASE WHEN wm.workspace_id = u.active_workspace_id THEN 0 ELSE 1 END, CASE wm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'operator' THEN 2 ELSE 3 END, w.created_at, w.id LIMIT 1), ''),
 	       COALESCE((SELECT wm.role
 	                 FROM workspace_memberships wm
 	                 JOIN workspaces w ON w.id = wm.workspace_id
 	                 WHERE wm.user_id = u.id
-	                 ORDER BY CASE wm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'operator' THEN 2 ELSE 3 END, w.created_at, w.id LIMIT 1), ''),
+	                 ORDER BY CASE WHEN wm.workspace_id = u.active_workspace_id THEN 0 ELSE 1 END, CASE wm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'operator' THEN 2 ELSE 3 END, w.created_at, w.id LIMIT 1), ''),
 		       first_name, last_name, email,
 		       email_verified_at IS NOT NULL, created_at, password_hash
 		FROM gateway_users u
@@ -115,12 +119,12 @@ func (r *AuthRepository) UserBySession(ctx context.Context, tokenHash []byte, no
 		                 FROM workspace_memberships wm
 		                 JOIN workspaces w ON w.id = wm.workspace_id
 		                 WHERE wm.user_id = u.id
-		                 ORDER BY CASE wm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'operator' THEN 2 ELSE 3 END, w.created_at, w.id LIMIT 1), ''),
+		                 ORDER BY CASE WHEN wm.workspace_id = u.active_workspace_id THEN 0 ELSE 1 END, CASE wm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'operator' THEN 2 ELSE 3 END, w.created_at, w.id LIMIT 1), ''),
 	       COALESCE((SELECT wm.role
 	                 FROM workspace_memberships wm
 	                 JOIN workspaces w ON w.id = wm.workspace_id
 	                 WHERE wm.user_id = u.id
-	                 ORDER BY CASE wm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'operator' THEN 2 ELSE 3 END, w.created_at, w.id LIMIT 1), ''),
+	                 ORDER BY CASE WHEN wm.workspace_id = u.active_workspace_id THEN 0 ELSE 1 END, CASE wm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'operator' THEN 2 ELSE 3 END, w.created_at, w.id LIMIT 1), ''),
 		       u.first_name, u.last_name, u.email,
 		       u.email_verified_at IS NOT NULL, u.created_at
 		FROM gateway_sessions s
@@ -244,6 +248,90 @@ func (r *AuthRepository) AddWorkspaceMemberByEmail(ctx context.Context, workspac
 		return fmt.Errorf("find workspace member by email: %w", err)
 	}
 	return r.SetWorkspaceMemberRole(ctx, workspaceID, actorID, userID, role)
+}
+
+func (r *AuthRepository) CreateWorkspaceInvitation(ctx context.Context, workspaceID, actorID, email, role string, tokenHash []byte, expiresAt time.Time) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin workspace invitation: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `
+		UPDATE workspace_invitations SET accepted_at = now()
+		WHERE workspace_id = $1 AND lower(invited_email) = lower($2) AND accepted_at IS NULL
+	`, workspaceID, email); err != nil {
+		return fmt.Errorf("replace pending workspace invitation: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO workspace_invitations (workspace_id, invited_email, role, token_hash, created_by, expires_at)
+		VALUES ($1, lower($2), $3, $4, $5, $6)
+	`, workspaceID, email, role, tokenHash, actorID, expiresAt); err != nil {
+		return fmt.Errorf("insert workspace invitation: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit workspace invitation: %w", err)
+	}
+	return nil
+}
+
+func (r *AuthRepository) AcceptWorkspaceInvitation(ctx context.Context, email string, tokenHash []byte, now time.Time) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin workspace invitation acceptance: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var workspaceID, invitedEmail, role, actorID string
+	err = tx.QueryRow(ctx, `
+		SELECT workspace_id::text, invited_email, role, created_by::text
+		FROM workspace_invitations
+		WHERE token_hash = $1 AND accepted_at IS NULL AND expires_at > $2
+		FOR UPDATE
+	`, tokenHash, now).Scan(&workspaceID, &invitedEmail, &role, &actorID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrInvalidWorkspaceInvitation
+	}
+	if err != nil {
+		return fmt.Errorf("load workspace invitation: %w", err)
+	}
+	if !strings.EqualFold(invitedEmail, email) {
+		return domain.ErrInvalidWorkspaceInvitation
+	}
+	var userID string
+	err = tx.QueryRow(ctx, `
+		SELECT id::text FROM gateway_users
+		WHERE lower(email) = lower($1) AND email_verified_at IS NOT NULL
+	`, email).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrWorkspaceInviteeNotReady
+	}
+	if err != nil {
+		return fmt.Errorf("find verified workspace invitee: %w", err)
+	}
+	result, err := tx.Exec(ctx, `
+		INSERT INTO workspace_memberships (workspace_id, user_id, role)
+		VALUES ($1, $2, $3) ON CONFLICT (workspace_id, user_id) DO NOTHING
+	`, workspaceID, userID, role)
+	if err != nil {
+		return fmt.Errorf("add invited workspace member: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE gateway_users SET active_workspace_id = $2 WHERE id = $1`, userID, workspaceID); err != nil {
+		return fmt.Errorf("select invited workspace: %w", err)
+	}
+	if result.RowsAffected() > 0 {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO workspace_access_audit (workspace_id, actor_user_id, subject_user_id, previous_role, new_role)
+			VALUES ($1, $2, $3, '', $4)
+		`, workspaceID, actorID, userID, role); err != nil {
+			return fmt.Errorf("audit workspace invitation acceptance: %w", err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE workspace_invitations SET accepted_at = $2 WHERE token_hash = $1`, tokenHash, now); err != nil {
+		return fmt.Errorf("mark workspace invitation accepted: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit workspace invitation acceptance: %w", err)
+	}
+	return nil
 }
 
 func (r *AuthRepository) CreateSession(ctx context.Context, userID string, tokenHash []byte, expiresAt time.Time) error {

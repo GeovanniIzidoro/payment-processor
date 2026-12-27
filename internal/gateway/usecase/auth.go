@@ -16,9 +16,10 @@ import (
 )
 
 const (
-	sessionLifetime         = 12 * time.Hour
-	emailVerificationPeriod = 24 * time.Hour
-	passwordResetPeriod     = 30 * time.Minute
+	sessionLifetime           = 12 * time.Hour
+	emailVerificationPeriod   = 24 * time.Hour
+	passwordResetPeriod       = 30 * time.Minute
+	workspaceInvitationPeriod = 7 * 24 * time.Hour
 )
 
 type AuthRepository interface {
@@ -30,6 +31,8 @@ type AuthRepository interface {
 	ListWorkspaceMembers(context.Context, string) ([]domain.WorkspaceMember, error)
 	SetWorkspaceMemberRole(context.Context, string, string, string, string) error
 	AddWorkspaceMemberByEmail(context.Context, string, string, string, string) error
+	CreateWorkspaceInvitation(context.Context, string, string, string, string, []byte, time.Time) error
+	AcceptWorkspaceInvitation(context.Context, string, []byte, time.Time) error
 	CreateSession(context.Context, string, []byte, time.Time) error
 	DeleteSession(context.Context, []byte) error
 	CreateEmailVerification(context.Context, string, []byte, time.Time) error
@@ -43,6 +46,7 @@ type AuthRepository interface {
 type AuthMailer interface {
 	SendVerification(context.Context, string, string) error
 	SendPasswordReset(context.Context, string, string) error
+	SendWorkspaceInvitation(context.Context, string, string, string) error
 }
 
 type AuthService struct {
@@ -185,11 +189,40 @@ func (s *AuthService) SetWorkspaceMemberRole(ctx context.Context, workspaceID, a
 	return s.repository.SetWorkspaceMemberRole(ctx, workspaceID, actorID, targetID, role)
 }
 
-func (s *AuthService) AddWorkspaceMemberByEmail(ctx context.Context, workspaceID, actorID, email, role string) error {
+func (s *AuthService) AddWorkspaceMemberByEmail(ctx context.Context, workspaceID, actorID, email, role string) (bool, error) {
 	if role != "admin" && role != "operator" && role != "viewer" {
-		return fmt.Errorf("invalid workspace role")
+		return false, fmt.Errorf("invalid workspace role")
 	}
-	return s.repository.AddWorkspaceMemberByEmail(ctx, workspaceID, actorID, email, role)
+	normalized, err := normalizeEmail(email)
+	if err != nil {
+		return false, err
+	}
+	err = s.repository.AddWorkspaceMemberByEmail(ctx, workspaceID, actorID, normalized, role)
+	if !errors.Is(err, domain.ErrUserNotFound) {
+		return false, err
+	}
+	token, hashed, err := newToken()
+	if err != nil {
+		return false, fmt.Errorf("generate workspace invitation token: %w", err)
+	}
+	if err := s.repository.CreateWorkspaceInvitation(ctx, workspaceID, actorID, normalized, role, hashed, s.now().Add(workspaceInvitationPeriod)); err != nil {
+		return false, fmt.Errorf("create workspace invitation: %w", err)
+	}
+	if err := s.mailer.SendWorkspaceInvitation(ctx, normalized, token, role); err != nil {
+		return true, fmt.Errorf("send workspace invitation: %w", errors.Join(domain.ErrMailDelivery, err))
+	}
+	return true, nil
+}
+
+func (s *AuthService) AcceptWorkspaceInvitation(ctx context.Context, email, token string) error {
+	if token == "" {
+		return domain.ErrInvalidWorkspaceInvitation
+	}
+	normalized, err := normalizeEmail(email)
+	if err != nil {
+		return domain.ErrInvalidWorkspaceInvitation
+	}
+	return s.repository.AcceptWorkspaceInvitation(ctx, normalized, tokenHash(token), s.now())
 }
 
 func (s *AuthService) Logout(ctx context.Context, token string) error {

@@ -33,7 +33,8 @@ type authService interface {
 	WorkspaceRole(context.Context, string, string) (string, bool, error)
 	ListWorkspaceMembers(context.Context, string) ([]domain.WorkspaceMember, error)
 	SetWorkspaceMemberRole(context.Context, string, string, string, string) error
-	AddWorkspaceMemberByEmail(context.Context, string, string, string, string) error
+	AddWorkspaceMemberByEmail(context.Context, string, string, string, string) (bool, error)
+	AcceptWorkspaceInvitation(context.Context, string, string) error
 	Logout(context.Context, string) error
 	VerifyEmail(context.Context, string) error
 	ResendVerification(context.Context, string) error
@@ -50,6 +51,15 @@ func NewAuthHandler(service authService, logger *slog.Logger, secureCookie bool)
 	}
 }
 
+// WithAuthRateLimit changes the per-client auth request budget. Production defaults
+// remain unchanged; isolated integration stacks can raise it for concurrent E2E users.
+func (h *AuthHandler) WithAuthRateLimit(requests int, window time.Duration) *AuthHandler {
+	if requests > 0 && window > 0 {
+		h.limiter = newRateLimiter(requests, window)
+	}
+	return h
+}
+
 func (h *AuthHandler) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/auth/register", h.rateLimited(h.register))
@@ -60,6 +70,7 @@ func (h *AuthHandler) Routes() http.Handler {
 	mux.HandleFunc("POST /v1/auth/email-verification/resend", h.rateLimited(h.resendVerification))
 	mux.HandleFunc("POST /v1/auth/password-reset/request", h.rateLimited(h.requestPasswordReset))
 	mux.HandleFunc("POST /v1/auth/password-reset/confirm", h.resetPassword)
+	mux.HandleFunc("POST /v1/auth/workspace/invitations/accept", h.rateLimited(h.acceptWorkspaceInvitation))
 	mux.Handle("GET /v1/auth/workspace/members", h.Require(h.requireRoles(http.HandlerFunc(h.listWorkspaceMembers), "owner", "admin")))
 	mux.Handle("POST /v1/auth/workspace/members", h.Require(h.requireRoles(http.HandlerFunc(h.addWorkspaceMember), "owner", "admin")))
 	mux.Handle("PUT /v1/auth/workspace/members/{user_id}/role", h.Require(h.requireRoles(http.HandlerFunc(h.setWorkspaceMemberRole), "owner", "admin")))
@@ -219,16 +230,48 @@ func (h *AuthHandler) addWorkspaceMember(w http.ResponseWriter, r *http.Request)
 		writeJSONError(w, http.StatusForbidden, "workspace_role_forbidden")
 		return
 	}
-	err := h.service.AddWorkspaceMemberByEmail(r.Context(), authenticatedWorkspace(r.Context()), actor.ID, strings.TrimSpace(request.Email), request.Role)
+	invited, err := h.service.AddWorkspaceMemberByEmail(r.Context(), authenticatedWorkspace(r.Context()), actor.ID, strings.TrimSpace(request.Email), request.Role)
 	switch {
-	case errors.Is(err, domain.ErrUserNotFound):
-		writeJSONError(w, http.StatusNotFound, "workspace_member_not_found")
+	case errors.Is(err, domain.ErrInvalidEmail):
+		writeJSONError(w, http.StatusBadRequest, "invalid_email")
+	case errors.Is(err, domain.ErrMailDelivery):
+		authMailFailures.WithLabelValues("workspace_invitation").Inc()
+		h.logger.Error("send workspace invitation", slog.String("error", err.Error()))
+		writeJSONError(w, http.StatusBadGateway, "workspace_invitation_delivery_failed")
 	case err != nil:
 		h.logger.Error("add workspace member", slog.String("error", err.Error()))
 		writeJSONError(w, http.StatusInternalServerError, "workspace_member_add_failed")
 	default:
-		w.WriteHeader(http.StatusNoContent)
+		if invited {
+			writeAuthJSON(w, http.StatusAccepted, map[string]string{"message": "workspace_invitation_sent"})
+		} else {
+			w.WriteHeader(http.StatusNoContent)
+		}
 	}
+}
+
+func (h *AuthHandler) acceptWorkspaceInvitation(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Email string `json:"email"`
+		Token string `json:"token"`
+	}
+	if err := decodeAuthJSON(w, r, &request); err != nil || strings.TrimSpace(request.Email) == "" || strings.TrimSpace(request.Token) == "" {
+		writeJSONError(w, http.StatusBadRequest, "invalid_workspace_invitation")
+		return
+	}
+	if err := h.service.AcceptWorkspaceInvitation(r.Context(), request.Email, request.Token); err != nil {
+		switch {
+		case errors.Is(err, domain.ErrWorkspaceInviteeNotReady):
+			writeJSONError(w, http.StatusConflict, "workspace_invitee_must_verify_email")
+		case errors.Is(err, domain.ErrInvalidWorkspaceInvitation):
+			writeJSONError(w, http.StatusBadRequest, "invalid_workspace_invitation")
+		default:
+			h.logger.Error("accept workspace invitation", slog.String("error", err.Error()))
+			writeJSONError(w, http.StatusInternalServerError, "workspace_invitation_accept_failed")
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *AuthHandler) register(w http.ResponseWriter, r *http.Request) {

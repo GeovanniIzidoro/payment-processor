@@ -63,9 +63,9 @@ export function WorkspaceMembersModal({ actorRole, onClose }: { actorRole: Works
     setBusy(true)
     setError('')
     try {
-      await addWorkspaceMember(email.trim(), role)
+      const result = await addWorkspaceMember(email.trim(), role)
       setEmail('')
-      setNotice(t('account.accessSaved'))
+      setNotice(t(result === 'invited' ? 'account.invitationSent' : 'account.accessSaved'))
       await refresh()
     } catch (cause) {
       setError(message(cause, t))
@@ -107,6 +107,8 @@ export function WorkspaceMembersModal({ actorRole, onClose }: { actorRole: Works
 
 function message(cause: unknown, t: (key: string) => string) {
   if (!(cause instanceof Error)) return t('errors.requestFailed')
+  if (cause.message === 'workspace_invitation_delivery_failed') return t('account.invitationFailed')
+  if (cause.message === 'invalid_email') return t('auth.errors.invalid_email')
   if (cause.message === 'workspace_member_not_found') return t('account.memberNotFound')
   if (cause.message === 'workspace_role_forbidden' || cause.message === 'workspace_owner_role_protected') return t('errors.workspaceRoleForbidden')
   return t('errors.requestFailed')
