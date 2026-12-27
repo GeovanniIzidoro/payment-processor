@@ -96,6 +96,25 @@ FROM ledger_entries GROUP BY payment_id HAVING
 -- unpublished outbox rows, should stay near zero
 SELECT count(*) FROM outbox WHERE published_at IS NULL;
 
+-- durable consumer inbox: completed events should not be processed again
+SELECT state, count(*) FROM consumer_inbox GROUP BY state;
+
+-- reconciliation findings: all of these should be zero
+SELECT
+  (SELECT count(*) FROM payments p
+   LEFT JOIN LATERAL (
+     SELECT count(*) AS entry_count,
+            COALESCE(sum(CASE direction WHEN 'debit' THEN amount_cents ELSE -amount_cents END), 0) AS balance
+     FROM ledger_entries WHERE payment_id = p.id
+   ) e ON true
+   WHERE (p.status = 'approved' AND (e.entry_count <> 2 OR e.balance <> 0))
+      OR (p.status = 'denied' AND (e.entry_count <> 0 OR e.balance <> 0))) AS invalid_terminal_payments,
+  (SELECT count(*) FROM payments p WHERE p.status = 'manual_review'
+   AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.payment_id = p.id)) AS missing_reviews,
+  (SELECT count(*) FROM payments p
+   WHERE (p.status = 'approved' AND p.processor_state <> 'succeeded')
+      OR (p.status IN ('denied', 'manual_review') AND p.processor_state <> 'not_charged')) AS processor_mismatches;
+
 -- published outbox rows are pruned after 30 days
 SELECT count(*) FROM outbox WHERE published_at < now() - interval '30 days';
 
@@ -117,6 +136,7 @@ docker compose exec redpanda rpk topic consume reviews.events -n 5
 |---|---|---|
 | every payment goes to manual_review with degraded=true | fraud service down or slow | docker compose logs fraud |
 | outbox count grows | redpanda unreachable from ledger | rpk cluster health |
+| reconciliation findings are nonzero | payment entries, review rows, or Kafka publication are inconsistent | inspect the reconciliation metrics and run the queries above; do not edit ledger rows manually |
 | reviews stuck in pending | investigator not consuming | docker compose logs investigator |
 | SSE stream silent | no events for that payment id yet | rpk topic consume reviews.events |
 | 429 responses | rate limiter, 50 req/s per client IP | expected under load from one IP |

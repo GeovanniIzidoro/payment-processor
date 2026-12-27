@@ -110,6 +110,65 @@ try {
   }
   if (-not $published.Trim()) { throw "Outbox did not publish payment $($payment.payment_id) after Redpanda recovered." }
   Write-Output "PASS: outbox published after Kafka recovery; trace $traceId."
+
+  $reviewResponse = Invoke-WebRequest -Uri "$gatewayURL/v1/payments" -Method Post -ContentType 'application/json' -Headers ($workspaceHeaders + @{ 'Idempotency-Key' = "inbox-$suffix" }) -Body (@{ account_id = $account.account_id; card_fingerprint = 'fp_demo_review'; amount_cents = 150000; currency = 'BRL'; merchant_category = 'gift_cards' } | ConvertTo-Json -Compress) -WebSession $session -UseBasicParsing
+  if ($reviewResponse.StatusCode -ne 201) { throw "Manual-review payment returned $($reviewResponse.StatusCode)." }
+  $reviewPayment = $reviewResponse.Content | ConvertFrom-Json
+  $inboxSQL = "SELECT payload::text FROM outbox WHERE key = '$($reviewPayment.payment_id)' AND topic='payments.events' ORDER BY id LIMIT 1"
+  $eventPayload = ''
+  $eventID = ''
+  for ($attempt = 0; $attempt -lt 45; $attempt++) {
+    $eventPayload = docker compose -p $project -f docker-compose.yml -f $override exec -T postgres psql -U postgres -d payments -At -c $inboxSQL
+    if ($LASTEXITCODE -ne 0) { throw 'Could not read the investigator event for replay.' }
+    if ($eventPayload.Trim()) {
+      $eventID = ($eventPayload | ConvertFrom-Json).event_id
+      $stateSQL = "SELECT state FROM consumer_inbox WHERE consumer_name='investigator' AND event_id='$eventID'"
+      $state = docker compose -p $project -f docker-compose.yml -f $override exec -T postgres psql -U postgres -d payments -At -c $stateSQL
+      if ($LASTEXITCODE -ne 0) { throw 'Could not inspect investigator inbox.' }
+      if ($null -ne $state -and $state.Trim() -eq 'completed') { break }
+    }
+    Start-Sleep -Seconds 1
+  }
+  if (-not $eventID -or $null -eq $state -or $state.Trim() -ne 'completed') { throw "Investigator did not complete event $eventID." }
+  $eventPayload.Trim() | docker compose -p $project -f docker-compose.yml -f $override exec -T redpanda rpk topic produce payments.events --key $reviewPayment.payment_id
+  if ($LASTEXITCODE -ne 0) { throw 'Could not publish duplicate investigator event.' }
+  Start-Sleep -Seconds 2
+  $attemptsSQL = "SELECT attempts FROM consumer_inbox WHERE consumer_name='investigator' AND event_id='$eventID'"
+  $attempts = docker compose -p $project -f docker-compose.yml -f $override exec -T postgres psql -U postgres -d payments -At -c $attemptsSQL
+  if ($LASTEXITCODE -ne 0 -or $attempts.Trim() -ne '1') { throw "Duplicate event was processed again (inbox attempts=$attempts)." }
+  Write-Output "PASS: duplicate Kafka event $eventID was acknowledged without rerunning the investigation."
+
+  $staleSQL = "UPDATE consumer_inbox SET state='processing', claim_until=now()-interval '1 second' WHERE consumer_name='investigator' AND event_id='$eventID'"
+  docker compose -p $project -f docker-compose.yml -f $override exec -T postgres psql -U postgres -d payments -v ON_ERROR_STOP=1 -c $staleSQL | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the stale inbox claim recovery scenario.' }
+  $eventPayload.Trim() | docker compose -p $project -f docker-compose.yml -f $override exec -T redpanda rpk topic produce payments.events --key $reviewPayment.payment_id
+  if ($LASTEXITCODE -ne 0) { throw 'Could not replay the event after expiring its inbox lease.' }
+  $reprocessed = $false
+  for ($attempt = 0; $attempt -lt 20; $attempt++) {
+    $attempts = docker compose -p $project -f docker-compose.yml -f $override exec -T postgres psql -U postgres -d payments -At -c $attemptsSQL
+    $state = docker compose -p $project -f docker-compose.yml -f $override exec -T postgres psql -U postgres -d payments -At -c $stateSQL
+    if ($LASTEXITCODE -ne 0) { throw 'Could not verify stale inbox claim recovery.' }
+    if ($attempts.Trim() -eq '2' -and $state.Trim() -eq 'completed') { $reprocessed = $true; break }
+    Start-Sleep -Milliseconds 500
+  }
+  if (-not $reprocessed) { throw "Stale event claim was not reprocessed (attempts=$attempts, state=$state)." }
+  Write-Output "PASS: expired inbox lease for $eventID was reclaimed and completed."
+
+  $deniedResponse = Invoke-WebRequest -Uri "$gatewayURL/v1/payments" -Method Post -ContentType 'application/json' -Headers ($workspaceHeaders + @{ 'Idempotency-Key' = "reconcile-deny-$suffix" }) -Body (@{ account_id = $account.account_id; card_fingerprint = 'fp_stolen_card_001'; amount_cents = 7000; currency = 'BRL'; merchant_category = 'gift_cards' } | ConvertTo-Json -Compress) -WebSession $session -UseBasicParsing
+  if ($deniedResponse.StatusCode -ne 201) { throw "Denied reconciliation fixture returned $($deniedResponse.StatusCode)." }
+  $deniedPayment = $deniedResponse.Content | ConvertFrom-Json
+  $deniedStatus = docker compose -p $project -f docker-compose.yml -f $override exec -T postgres psql -U postgres -d payments -At -c "SELECT status FROM payments WHERE id='$($deniedPayment.payment_id)'"
+  if ($LASTEXITCODE -ne 0 -or $deniedStatus.Trim() -ne 'denied') { throw "Expected denied reconciliation fixture, got '$deniedStatus'." }
+
+  $reconciliationSQL = @"
+SELECT
+  (SELECT COUNT(*) FROM payments p LEFT JOIN LATERAL (SELECT COUNT(*) n, COALESCE(SUM(CASE direction WHEN 'debit' THEN amount_cents ELSE -amount_cents END),0) balance FROM ledger_entries WHERE payment_id=p.id) e ON true WHERE (p.status='approved' AND (e.n<>2 OR e.balance<>0)) OR (p.status='denied' AND (e.n<>0 OR e.balance<>0))),
+  (SELECT COUNT(*) FROM payments p WHERE p.status='manual_review' AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.payment_id=p.id)),
+  (SELECT COUNT(*) FROM payments p WHERE (p.status='approved' AND p.processor_state<>'succeeded') OR (p.status IN ('denied','manual_review') AND p.processor_state<>'not_charged'));
+"@
+  $findings = docker compose -p $project -f docker-compose.yml -f $override exec -T postgres psql -U postgres -d payments -At -c $reconciliationSQL
+  if ($LASTEXITCODE -ne 0 -or $findings.Trim() -ne '0|0|0') { throw "Ledger reconciliation failed: $findings" }
+  Write-Output 'PASS: reconciliation found no ledger, review, or processor-state mismatches.'
   New-Item -ItemType Directory -Force -Path (Join-Path $testRoot 'e2e') | Out-Null
   Copy-Item -Path 'web/console/e2e/*.spec.ts' -Destination (Join-Path $testRoot 'e2e')
   $config = @"

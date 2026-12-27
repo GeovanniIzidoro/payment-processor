@@ -69,7 +69,9 @@ func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCom
 	}
 	traceCarrier := propagation.MapCarrier{}
 	otel.GetTextMapPropagator().Inject(ctx, traceCarrier)
+	paymentEventID := uuid.New()
 	paymentEvent, err := json.Marshal(map[string]any{
+		"event_id":          paymentEventID.String(),
 		"workspace_id":      cmd.Charge.WorkspaceID,
 		"payment_id":        cmd.PaymentID,
 		"account_id":        cmd.Charge.AccountID,
@@ -136,15 +138,19 @@ func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCom
 	if reasons == nil {
 		reasons = []string{}
 	}
+	processorState := "not_charged"
+	if cmd.Decision.Status == domain.StatusApproved {
+		processorState = "succeeded"
+	}
 	_, err = tx.Exec(ctx,
 		`INSERT INTO payments (
 			id, account_id, workspace_id, card_fingerprint, amount_cents, currency, status,
-			risk_score, reasons, client_ip, merchant_category, created_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+			risk_score, reasons, client_ip, merchant_category, created_at, processor_state
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
 		cmd.PaymentID, cmd.Charge.AccountID, cmd.Charge.WorkspaceID, cmd.Charge.CardFingerprint,
 		cmd.Charge.AmountCents, currency, cmd.Decision.Status,
 		cmd.Decision.RiskScore, reasons, cmd.Charge.ClientIP,
-		cmd.Charge.MerchantCategory, cmd.Charge.OccurredAt)
+		cmd.Charge.MerchantCategory, cmd.Charge.OccurredAt, processorState)
 	if err != nil {
 		return fmt.Errorf("insert payment: %w", err)
 	}
@@ -160,8 +166,8 @@ func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCom
 	}
 
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO outbox (topic, key, payload) VALUES ($1, $2, $3)`,
-		kafka.TopicPaymentEvents, cmd.PaymentID, paymentEvent); err != nil {
+		`INSERT INTO outbox (event_id, topic, key, payload) VALUES ($1, $2, $3, $4)`,
+		paymentEventID, kafka.TopicPaymentEvents, cmd.PaymentID, paymentEvent); err != nil {
 		return fmt.Errorf("insert payment event: %w", err)
 	}
 
@@ -170,7 +176,9 @@ func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCom
 			return fmt.Errorf("insert review: %w", err)
 		}
 
+		reviewEventID := uuid.New()
 		reviewEvent, err := json.Marshal(map[string]any{
+			"event_id":     reviewEventID.String(),
 			"workspace_id": cmd.Charge.WorkspaceID,
 			"payment_id":   cmd.PaymentID,
 			"step":         "created",
@@ -182,8 +190,8 @@ func (r *Repository) PersistDecision(ctx context.Context, cmd usecase.PersistCom
 			return fmt.Errorf("marshal review event: %w", err)
 		}
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO outbox (topic, key, payload) VALUES ($1, $2, $3)`,
-			kafka.TopicReviewEvents, cmd.PaymentID, reviewEvent); err != nil {
+			`INSERT INTO outbox (event_id, topic, key, payload) VALUES ($1, $2, $3, $4)`,
+			reviewEventID, kafka.TopicReviewEvents, cmd.PaymentID, reviewEvent); err != nil {
 			return fmt.Errorf("insert review event: %w", err)
 		}
 	}

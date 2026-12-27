@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/huncoding/payment-processor-course/internal/ledger/usecase"
 	"github.com/huncoding/payment-processor-course/internal/platform/kafka"
 	"github.com/jackc/pgx/v5"
@@ -67,7 +68,9 @@ func (r *Repository) ApplyDecision(ctx context.Context, cmd usecase.DecisionComm
 	}
 
 	_, err = tx.Exec(ctx,
-		`UPDATE payments SET status = $2 WHERE id = $1 AND status = 'manual_review'`,
+		`UPDATE payments SET status = $2,
+			processor_state = CASE WHEN $2 = 'approved' THEN 'succeeded' ELSE 'not_charged' END
+		 WHERE id = $1 AND status = 'manual_review'`,
 		cmd.PaymentID, cmd.Decision)
 	if err != nil {
 		return false, fmt.Errorf("update payment: %w", err)
@@ -88,14 +91,26 @@ func (r *Repository) ApplyDecision(ctx context.Context, cmd usecase.DecisionComm
 		return false, fmt.Errorf("generate payment event: %w", err)
 	}
 
+	paymentEventID := uuid.New()
+	var paymentPayload map[string]any
+	if err := json.Unmarshal(paymentEvent, &paymentPayload); err != nil {
+		return false, fmt.Errorf("decode payment event for event id: %w", err)
+	}
+	paymentPayload["event_id"] = paymentEventID.String()
+	paymentEvent, err = json.Marshal(paymentPayload)
+	if err != nil {
+		return false, fmt.Errorf("marshal payment event with event id: %w", err)
+	}
 	_, err = tx.Exec(ctx,
-		`INSERT INTO outbox (topic, key, payload) VALUES ($1, $2, $3)`,
-		kafka.TopicPaymentEvents, cmd.PaymentID, paymentEvent)
+		`INSERT INTO outbox (event_id, topic, key, payload) VALUES ($1, $2, $3, $4)`,
+		paymentEventID, kafka.TopicPaymentEvents, cmd.PaymentID, paymentEvent)
 	if err != nil {
 		return false, fmt.Errorf("insert payment event: %w", err)
 	}
 
+	reviewEventID := uuid.New()
 	step, err := json.Marshal(map[string]any{
+		"event_id":     reviewEventID.String(),
 		"workspace_id": cmd.WorkspaceID,
 		"payment_id":   cmd.PaymentID,
 		"step":         "human_decision",
@@ -109,8 +124,8 @@ func (r *Repository) ApplyDecision(ctx context.Context, cmd usecase.DecisionComm
 	}
 
 	if _, err = tx.Exec(ctx,
-		`INSERT INTO outbox (topic, key, payload) VALUES ($1, $2, $3)`,
-		kafka.TopicReviewEvents, cmd.PaymentID, step); err != nil {
+		`INSERT INTO outbox (event_id, topic, key, payload) VALUES ($1, $2, $3, $4)`,
+		reviewEventID, kafka.TopicReviewEvents, cmd.PaymentID, step); err != nil {
 		return false, fmt.Errorf("insert payment step: %w", err)
 	}
 

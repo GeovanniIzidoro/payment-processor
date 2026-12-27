@@ -124,6 +124,8 @@ func run(logger *slog.Logger) error {
 		defer close(relayDone)
 		relay.Run(ctx)
 	}()
+	reconciliation := infra.NewReconciliationRunner(pool, logger, time.Minute)
+	go reconciliation.Run(ctx)
 
 	listener, err := net.Listen("tcp", grpcAddr)
 	if err != nil {

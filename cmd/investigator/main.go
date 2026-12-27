@@ -215,7 +215,7 @@ func run(logger *slog.Logger, mcpMode bool) error {
 	defer reader.Close()
 
 	logger.Info("investigator consuming payment events")
-	consumer := infra.NewConsumer(reader, deadLetterWriter, investigator, logger)
+	consumer := infra.NewConsumer(reader, deadLetterWriter, investigator, logger, infra.NewPostgresInbox(pool))
 	for {
 		err := consumer.Run(ctx)
 		if err == nil || ctx.Err() != nil {

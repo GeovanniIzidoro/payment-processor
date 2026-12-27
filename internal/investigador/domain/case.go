@@ -4,6 +4,7 @@ import "time"
 
 // PaymentCase is the input assembled from the payment event.
 type PaymentCase struct {
+	EventID          string    `json:"event_id"`
 	WorkspaceID      string    `json:"workspace_id"`
 	TraceParent      string    `json:"traceparent"`
 	PaymentID        string    `json:"payment_id"`

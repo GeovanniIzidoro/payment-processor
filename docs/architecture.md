@@ -31,8 +31,12 @@ https://excalidraw.com or with the VS Code Excalidraw extension.
 
 ## Asynchronous investigation path
 
-1. The outbox relay publishes payment events to Kafka.
-2. The investigator consumes manual review events.
+1. The outbox relay publishes payment events to Kafka with a stable event ID.
+2. The investigator records the event ID in a durable inbox before handling it.
+   Completed and dead-lettered events are acknowledged on redelivery without
+   repeating the investigation; expired processing leases can be reclaimed,
+   and claim tokens prevent a stale worker from completing a newer worker's
+   claim.
 3. The advisor investigates using three tools: account history from
    the ledger, geo lookup, similarity search over historical fraud
    patterns in pgvector.
@@ -49,6 +53,15 @@ https://excalidraw.com or with the VS Code Excalidraw extension.
    emits both a payment event and a review event through the outbox,
    and the agreement between decision and recommendation is measured
    as ledger_review_decisions_total.
+
+The ledger runs a read-only reconciliation every minute. It reports terminal
+payments with missing or unbalanced double-entry rows, manual-review payments
+without review records, mismatches between payment status and the locally
+recorded processor acknowledgement, and outbox events unpublished for more
+than five minutes. Findings are exported as `ledger_reconciliation_findings`
+metrics and logged for operators. It does not repair financial data
+automatically. Provider-side reconciliation still needs a durable PSP
+reference, which the current processor port does not return.
 
 ## Data
 
