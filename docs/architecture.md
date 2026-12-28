@@ -131,6 +131,12 @@ The payment ID is deterministic within a workspace for a given
 timeout. The scheduled reconciler retrieves persisted Stripe PaymentIntents
 and records the last remote status without changing ledger decisions.
 
+The fraud score is a normalized decision score, not a calibrated
+probability of fraud. A payment above the deterministic hard amount limit
+goes directly to manual review at the review-band boundary (0.75) and
+persists the `amount_above_hard_limit` reason; deterministic denials score
+1.0. This avoids displaying a missing model score as zero risk.
+
 | Endpoint | Purpose |
 |---|---|
 | POST /v1/auth/register | create account and send email verification |

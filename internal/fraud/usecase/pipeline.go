@@ -192,7 +192,16 @@ func (p *Pipeline) fastRules(
 	result := domain.ApplyFastRules(d.attempt)
 	if result.Final {
 		d.verdict = result.Verdict
-		if result.Reason == "card_blocklisted" {
+		switch result.Verdict {
+		case domain.VerdictDeny:
+			d.attempt.RiskScore = 1
+		case domain.VerdictManualReview:
+			// The hard amount limit deterministically routes to review without
+			// running the model. Report the review-band boundary instead of the
+			// zero value, which falsely looked like a no-risk score in the UI.
+			d.attempt.RiskScore = domain.DenyAbove
+		}
+		if result.Reason != "" {
 			d.attempt.Reasons = append(d.attempt.Reasons, result.Reason)
 		}
 		d.final = true

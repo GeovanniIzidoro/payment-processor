@@ -38,14 +38,15 @@ func newTestFraudServer(leafValue float64) (*Server, *usecase.Pipeline) {
 
 func TestServerScore(t *testing.T) {
 	tests := []struct {
-		name         string
-		leafValue    float64
-		req          *fraudv1.ScoreRequest
-		cancelCtx    bool
-		wantCode     codes.Code
-		wantVerdict  fraudv1.Verdict
-		wantDegraded bool
-		wantReasons  []string
+		name          string
+		leafValue     float64
+		req           *fraudv1.ScoreRequest
+		cancelCtx     bool
+		wantCode      codes.Code
+		wantVerdict   fraudv1.Verdict
+		wantDegraded  bool
+		wantReasons   []string
+		wantRiskScore float64
 	}{
 		{
 			name:      "approves low risk attempt",
@@ -60,9 +61,10 @@ func TestServerScore(t *testing.T) {
 				MerchantCategory: "grocery",
 				OccurredAtUnixMs: 1700000000000,
 			},
-			wantVerdict:  fraudv1.Verdict_VERDICT_APPROVE,
-			wantDegraded: false,
-			wantReasons:  []string{"fast_rules_passed", "ml_score_confident"},
+			wantVerdict:   fraudv1.Verdict_VERDICT_APPROVE,
+			wantDegraded:  false,
+			wantReasons:   []string{"fast_rules_passed", "ml_score_confident"},
+			wantRiskScore: 0,
 		},
 		{
 			name:      "denies blocklisted card via fast rules",
@@ -73,9 +75,10 @@ func TestServerScore(t *testing.T) {
 				CardFingerprint: "fp_stolen_card_001",
 				AmountCents:     5000,
 			},
-			wantVerdict:  fraudv1.Verdict_VERDICT_DENY,
-			wantDegraded: true,
-			wantReasons:  []string{"card_blocklisted"},
+			wantVerdict:   fraudv1.Verdict_VERDICT_DENY,
+			wantDegraded:  true,
+			wantReasons:   []string{"card_blocklisted"},
+			wantRiskScore: 1,
 		},
 		{
 			name:      "routes high amount to manual review",
@@ -86,8 +89,10 @@ func TestServerScore(t *testing.T) {
 				CardFingerprint: "fp-high",
 				AmountCents:     domain.MaxAmountCents + 1,
 			},
-			wantVerdict:  fraudv1.Verdict_VERDICT_MANUAL_REVIEW,
-			wantDegraded: true,
+			wantVerdict:   fraudv1.Verdict_VERDICT_MANUAL_REVIEW,
+			wantDegraded:  true,
+			wantReasons:   []string{"amount_above_hard_limit"},
+			wantRiskScore: domain.DenyAbove,
 		},
 		{
 			name:      "pipeline error maps to Internal",
@@ -128,6 +133,9 @@ func TestServerScore(t *testing.T) {
 			}
 			if !reflect.DeepEqual(resp.GetReasons(), tt.wantReasons) {
 				t.Fatalf("Score() reasons = %#v, want %#v", resp.GetReasons(), tt.wantReasons)
+			}
+			if resp.GetRiskScore() != tt.wantRiskScore {
+				t.Fatalf("Score() risk = %v, want %v", resp.GetRiskScore(), tt.wantRiskScore)
 			}
 		})
 	}

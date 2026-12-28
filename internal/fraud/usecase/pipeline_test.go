@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/huncoding/payment-processor-course/internal/fraud/infra"
 	"github.com/huncoding/payment-processor-course/internal/fraud/domain"
+	"github.com/huncoding/payment-processor-course/internal/fraud/infra"
 	"github.com/huncoding/payment-processor-course/internal/fraud/usecase"
 	"github.com/huncoding/payment-processor-course/pkg/fsm"
 	"github.com/stretchr/testify/mock"
@@ -74,7 +74,7 @@ func TestPipelineScore(t *testing.T) {
 			},
 			want: usecase.Decision{
 				Verdict:   domain.VerdictDeny,
-				RiskScore: 0,
+				RiskScore: 1,
 				Reasons:   []string{"card_blocklisted"},
 				Degraded:  true,
 			},
@@ -105,12 +105,12 @@ func TestPipelineScore(t *testing.T) {
 		{
 			name: "fast rule final amount review",
 			attempt: domain.Attempt{
-				AmountCents: domain.MaxAmountCents + 1,
+				AmountCents: 50_000_000,
 			},
 			want: usecase.Decision{
 				Verdict:   domain.VerdictManualReview,
-				RiskScore: 0,
-				Reasons:   nil,
+				RiskScore: domain.DenyAbove,
+				Reasons:   []string{"amount_above_hard_limit"},
 				Degraded:  true,
 			},
 			wantTrace: []transition{
@@ -126,8 +126,8 @@ func TestPipelineScore(t *testing.T) {
 			priorRuns: domain.VelocityPerMinLimit,
 			want: usecase.Decision{
 				Verdict:   domain.VerdictDeny,
-				RiskScore: 0,
-				Reasons:   nil,
+				RiskScore: 1,
+				Reasons:   []string{"velocity_limit_exceeded"},
 				Degraded:  true,
 			},
 			wantTrace: []transition{
