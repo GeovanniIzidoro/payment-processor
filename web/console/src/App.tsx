@@ -906,6 +906,11 @@ function PaymentDetailModal({ payment, traceId, review, onClose }: { payment: Pa
   const { t, i18n } = useTranslation()
   const dialogRef = useRef<HTMLElement>(null)
   useDialogFocus(dialogRef)
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = previousOverflow }
+  }, [])
   const locale = intlLocale(i18n.resolvedLanguage)
   const [copied, setCopied] = useState(false)
   const [history, setHistory] = useState<AccountHistoryEntry[]>([])
@@ -938,7 +943,7 @@ function PaymentDetailModal({ payment, traceId, review, onClose }: { payment: Pa
 
   return (
     <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section ref={dialogRef} className="account-modal" role="dialog" aria-modal="true" aria-labelledby="payment-detail-title" tabIndex={-1}>
+      <section ref={dialogRef} className="account-modal payment-detail-modal" role="dialog" aria-modal="true" aria-labelledby="payment-detail-title" tabIndex={-1}>
         <div className="account-modal-header">
           <div>
             <span className="eyebrow">{t('payments.details')}</span>
